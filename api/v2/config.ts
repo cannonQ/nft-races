@@ -1,6 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getGameConfig } from '../_lib/config.js';
-import { TREASURY_ERGO_TREE, REQUIRE_FEES, TRAINING_FEE_NANOERG } from '../_lib/constants.js';
+import {
+  TREASURY_ERGO_TREE,
+  REQUIRE_FEES,
+  TRAINING_FEE_NANOERG,
+  RONIN_TREASURY_ADDRESS,
+  RONIN_TRAINING_FEE_WEI,
+  RONIN_RACE_ENTRY_FEE_WEI,
+} from '../_lib/constants.js';
 
 /**
  * GET /api/v2/config
@@ -50,6 +57,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       babel: config.babel ?? { enabled: false },
       // Per-collection rarity class mapping (for class races)
       class_rarities: config.class_rarities ?? null,
+      // Ronin fee config (frontend reads when chain === 'ronin')
+      roninTreasuryAddress: RONIN_TREASURY_ADDRESS,
+      roninTrainingFeeWei: RONIN_TRAINING_FEE_WEI,
+      roninRaceEntryFeeWei: config.ronin_fees?.default_race_entry_fee_wei ?? RONIN_RACE_ENTRY_FEE_WEI,
+      roninTreatmentFeesWei: config.ronin_fees?.treatment_fees ?? null,
     });
   } catch (err) {
     console.error('GET /api/v2/config error:', err);

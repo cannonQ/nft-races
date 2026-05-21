@@ -2,12 +2,16 @@ import { useState, useEffect, useCallback } from 'react';
 import { CreatureWithStats, ApiResponse, RegisterCreatureResponse, MutationResponse } from '@/types/game';
 import { API_BASE } from './config';
 import { createAuthHeaders } from '@/lib/ergo/auth';
+import type { ChainType } from '@/context/WalletContext';
 
 /**
  * Fetch all creatures owned by a wallet
- * GET ${API_BASE}/creatures/by-wallet/${address}
+ * GET ${API_BASE}/creatures/by-wallet/${address}?chain=ergo|ronin
  */
-export function useCreaturesByWallet(walletAddress: string | null): ApiResponse<CreatureWithStats[]> {
+export function useCreaturesByWallet(
+  walletAddress: string | null,
+  chain?: ChainType | null,
+): ApiResponse<CreatureWithStats[]> {
   const [data, setData] = useState<CreatureWithStats[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -23,7 +27,8 @@ export function useCreaturesByWallet(walletAddress: string | null): ApiResponse<
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE}/creatures/by-wallet/${walletAddress}`);
+      const params = chain ? `?chain=${chain}` : '';
+      const response = await fetch(`${API_BASE}/creatures/by-wallet/${walletAddress}${params}`);
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.error || `HTTP ${response.status}`);
@@ -35,7 +40,7 @@ export function useCreaturesByWallet(walletAddress: string | null): ApiResponse<
     } finally {
       setLoading(false);
     }
-  }, [walletAddress]);
+  }, [walletAddress, chain]);
 
   useEffect(() => {
     fetchData();
@@ -93,22 +98,22 @@ export function useRegisterCreature(): MutationResponse<RegisterCreatureResponse
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
-  const mutate = useCallback(async (tokenId: string, walletAddress: string): Promise<RegisterCreatureResponse> => {
+  const mutate = useCallback(async (tokenId: string, walletAddress: string, chain?: string): Promise<RegisterCreatureResponse> => {
     setLoading(true);
     setError(null);
 
     try {
-      // Auth headers require Nautilus signing — skip for ErgoPay (server verifies via Explorer API)
+      // Auth headers require Nautilus signing — skip for ErgoPay/Ronin (server verifies on-chain)
       let authHeaders: Record<string, string> = {};
       try {
         authHeaders = await createAuthHeaders(walletAddress, 'register');
       } catch {
-        // ErgoPay or signing unavailable — proceed without auth headers
+        // ErgoPay/Ronin or signing unavailable — proceed without auth headers
       }
       const response = await fetch(`${API_BASE}/creatures/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ tokenId, walletAddress }),
+        body: JSON.stringify({ tokenId, walletAddress, ...(chain ? { chain } : {}) }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));

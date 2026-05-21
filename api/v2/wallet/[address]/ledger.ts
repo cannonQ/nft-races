@@ -57,6 +57,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (sum: number, r: any) => sum + r.amount_nanoerg, 0
     );
 
+    // Count RON-paid entries (amount_nanoerg = 0 but fee_token_id = 'RON')
+    const { count: ronEntryCount } = await supabase
+      .from('credit_ledger')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_address', address)
+      .eq('fee_token_id', 'RON');
+
     // Season context: per-collection prize pools
     const seasons = await getActiveSeasons();
     const prizePools = seasons.map((s: any) => ({
@@ -79,12 +86,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (sum: number, s: any) => sum + (s.prize_pool_nanoerg ?? 0), 0
     );
 
-    // Count training sessions and race entries from ledger
+    // Count training sessions and race entries from ledger (include RON entries with amount_nanoerg=0)
     const { data: allDebits } = await supabase
       .from('credit_ledger')
-      .select('tx_type, creature_id, amount_nanoerg')
+      .select('tx_type, creature_id, amount_nanoerg, fee_token_id, fee_token_amount')
       .eq('owner_address', address)
-      .lt('amount_nanoerg', 0);
+      .in('tx_type', ['training_fee', 'race_entry_fee']);
 
     const trainingCount = (allDebits ?? []).filter((d: any) => d.tx_type === 'training_fee').length;
     const racesEntered = (allDebits ?? []).filter((d: any) => d.tx_type === 'race_entry_fee').length;
@@ -338,6 +345,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       totalSpentErg: nanoErgToErg(totalSpent),
       totalEarned,
       totalEarnedErg: nanoErgToErg(totalEarned),
+      ronEntryCount: ronEntryCount ?? 0,
       seasonPrizePoolNanoerg,
       seasonPrizePoolErg: nanoErgToErg(seasonPrizePoolNanoerg),
       prizePools,

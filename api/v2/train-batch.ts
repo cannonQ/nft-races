@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { executeTraining, ActionError } from '../_lib/execute-action.js';
-import { REQUIRE_FEES, TRAINING_FEE_NANOERG, TREASURY_ADDRESS } from '../_lib/constants.js';
+import { REQUIRE_FEES, TRAINING_FEE_NANOERG, TREASURY_ADDRESS, RONIN_TREASURY_ADDRESS, RONIN_TRAINING_FEE_WEI } from '../_lib/constants.js';
 import { supabase } from '../_lib/supabase.js';
-import { isValidUUID, isValidErgoAddr } from '../_lib/helpers.js';
-import { isTxIdUsed, verifyTxOnChain, verifyTokenTxOnChain } from '../_lib/verify-tx.js';
+import { isValidUUID, isValidAddress } from '../_lib/helpers.js';
+import { isTxIdUsed, verifyTxOnChain, verifyTokenTxOnChain, verifyRoninTxOnChain } from '../_lib/verify-tx.js';
 import { checkRateLimit, getClientIp } from '../_lib/rate-limit.js';
 import { getGameConfig } from '../_lib/config.js';
 
@@ -36,10 +36,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: `Batch size cannot exceed ${MAX_BATCH_SIZE}` });
   }
 
-  if (!isValidErgoAddr(walletAddress)) {
-    return res.status(400).json({ error: 'Invalid wallet address format' });
-  }
-
   // Validate each creature input
   for (const c of creatures as BatchCreatureInput[]) {
     if (!c.creatureId || !c.activity) {
@@ -68,6 +64,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const collectionId = creatureRows[0].collection_id;
+
+  // Determine chain from collection
+  let chain: 'ergo' | 'ronin' = 'ergo';
+  if (collectionId) {
+    const { data: col } = await supabase
+      .from('collections')
+      .select('chain')
+      .eq('id', collectionId)
+      .single();
+    chain = col?.chain === 'ronin' ? 'ronin' : 'ergo';
+  }
+
+  if (!isValidAddress(walletAddress, chain)) {
+    return res.status(400).json({ error: 'Invalid wallet address format' });
+  }
 
   // Fee gate + TX verification
   let feeToken: any = null;
@@ -103,7 +114,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (await isTxIdUsed(txId)) {
       return res.status(409).json({ error: 'This transaction has already been used' });
     }
-    if (TREASURY_ADDRESS) {
+
+    if (paymentCurrency === 'ron') {
+      // RON payment — verify via Ronin RPC
+      const totalWei = BigInt(RONIN_TRAINING_FEE_WEI) * BigInt(batch.length);
+      const v = await verifyRoninTxOnChain(txId, RONIN_TREASURY_ADDRESS, totalWei.toString());
+      if (!v.valid) {
+        return res.status(400).json({ error: v.reason });
+      }
+    } else if (TREASURY_ADDRESS) {
       if (paymentCurrency === 'token' && feeToken && trainingFeeToken) {
         const totalTokens = BigInt(trainingFeeToken) * BigInt(10 ** feeToken.decimals) * BigInt(batch.length);
         const v = await verifyTokenTxOnChain(txId, TREASURY_ADDRESS, feeToken.token_id, totalTokens);
@@ -132,9 +151,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         boostRewardIds: c.boostRewardIds,
         recoveryRewardIds: c.recoveryRewardIds,
         txId,
-        paymentCurrency: paymentCurrency === 'token' ? 'token' : 'erg',
-        feeTokenId: paymentCurrency === 'token' && feeToken ? feeToken.token_id : undefined,
-        feeTokenAmount: paymentCurrency === 'token' && feeToken ? feeToken.training_fee : undefined,
+        paymentCurrency: paymentCurrency === 'token' ? 'token' : paymentCurrency === 'ron' ? 'ron' : 'erg',
+        feeTokenId: paymentCurrency === 'token' && feeToken ? feeToken.token_id : paymentCurrency === 'ron' ? 'RON' : undefined,
+        feeTokenAmount: paymentCurrency === 'token' && feeToken ? feeToken.training_fee : paymentCurrency === 'ron' ? Number(RONIN_TRAINING_FEE_WEI) : undefined,
+        chain,
       });
       results.push({ creatureId: c.creatureId, result });
     } catch (err) {

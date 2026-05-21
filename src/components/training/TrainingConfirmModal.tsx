@@ -38,12 +38,22 @@ interface TrainingConfirmModalProps {
   currentBlockHeight: number | null;
   onConfirm: (selectedBoostIds: string[], paymentCurrency?: PaymentCurrency) => void;
   requireFees?: boolean;
-  walletType?: 'nautilus' | 'ergopay' | null;
+  walletType?: 'nautilus' | 'ergopay' | 'ronin' | null;
   /** When true, show spinner on button and prevent close (TX is being signed) */
   submitting?: boolean;
   feeToken?: FeeToken | null;
   trainingFeeNanoerg?: number;
   trainingFeeToken?: number;
+  roninTrainingFeeWei?: string;
+}
+
+/** Convert wei string to RON display (e.g. "10000000000000000" → "0.01") */
+function weiToRon(wei: string): string {
+  const w = BigInt(wei);
+  const whole = w / BigInt(10 ** 18);
+  const frac = w % BigInt(10 ** 18);
+  const fracStr = frac.toString().padStart(18, '0').replace(/0+$/, '');
+  return fracStr ? `${whole}.${fracStr}` : whole.toString();
 }
 
 const statLabels: Record<StatType, string> = {
@@ -77,17 +87,24 @@ export function TrainingConfirmModal({
   feeToken,
   trainingFeeNanoerg,
   trainingFeeToken,
+  roninTrainingFeeWei,
 }: TrainingConfirmModalProps) {
   const [selectedBoostIds, setSelectedBoostIds] = useState<Set<string>>(new Set());
   const [paymentCurrency, setPaymentCurrency] = useState<PaymentCurrency>('erg');
 
-  // Reset selection when modal opens — default to token if available
+  // Reset selection when modal opens — default based on wallet type
   useEffect(() => {
     if (open) {
       setSelectedBoostIds(new Set());
-      setPaymentCurrency(feeToken ? 'token' : 'erg');
+      if (walletType === 'ronin') {
+        setPaymentCurrency('ron');
+      } else {
+        setPaymentCurrency(feeToken ? 'token' : 'erg');
+      }
     }
   }, [open, feeToken, walletType]);
+
+  const ronFeeDisplay = roninTrainingFeeWei ? weiToRon(roninTrainingFeeWei) : '0.01';
 
   if (!activity) return null;
 
@@ -417,7 +434,16 @@ export function TrainingConfirmModal({
         {/* Fee Info (when fees enabled) */}
         {requireFees && (
           <div className="space-y-2">
-            {feeToken && trainingFeeToken && (walletType === 'nautilus' || walletType === 'ergopay') ? (
+            {walletType === 'ronin' ? (
+              <div className="cyber-card rounded-lg p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Training Fee</span>
+                  <span className="font-mono text-primary font-semibold">
+                    {ronFeeDisplay} RON
+                  </span>
+                </div>
+              </div>
+            ) : feeToken && trainingFeeToken && (walletType === 'nautilus' || walletType === 'ergopay') ? (
               <PaymentSelector
                 feeToken={feeToken}
                 ergAmount={`${(trainingFeeNanoerg ?? 10_000_000) / 1_000_000_000}`}
@@ -467,9 +493,11 @@ export function TrainingConfirmModal({
               </>
             ) : (
               requireFees
-                ? paymentCurrency === 'token' && feeToken && trainingFeeToken
-                  ? (isRecovery ? `Pay & Recover (${trainingFeeToken} ${feeToken.name})` : `Pay & Train (${trainingFeeToken} ${feeToken.name})`)
-                  : (isRecovery ? `Pay & Recover (${(trainingFeeNanoerg ?? 10_000_000) / 1_000_000_000} ERG)` : `Pay & Train (${(trainingFeeNanoerg ?? 10_000_000) / 1_000_000_000} ERG)`)
+                ? paymentCurrency === 'ron'
+                  ? (isRecovery ? `Pay & Recover (${ronFeeDisplay} RON)` : `Pay & Train (${ronFeeDisplay} RON)`)
+                  : paymentCurrency === 'token' && feeToken && trainingFeeToken
+                    ? (isRecovery ? `Pay & Recover (${trainingFeeToken} ${feeToken.name})` : `Pay & Train (${trainingFeeToken} ${feeToken.name})`)
+                    : (isRecovery ? `Pay & Recover (${(trainingFeeNanoerg ?? 10_000_000) / 1_000_000_000} ERG)` : `Pay & Train (${(trainingFeeNanoerg ?? 10_000_000) / 1_000_000_000} ERG)`)
                 : (isRecovery ? 'Begin Recovery' : 'Start Training')
             )}
           </Button>

@@ -29,7 +29,7 @@ import { buildAndSubmitBatchEntryFeeTx, buildAndSubmitBatchTokenFeeTx } from '@/
 export default function Train() {
   const { creatureId } = useParams();
   const navigate = useNavigate();
-  const { address, walletType, buildAndSubmitEntryFee, buildAndSubmitTokenFee } = useWallet();
+  const { address, walletType, chain, buildAndSubmitEntryFee, buildAndSubmitTokenFee, buildAndSubmitRoninFee } = useWallet();
   const [selectedActivity, setSelectedActivity] = useState<TrainingActivity | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showResult, setShowResult] = useState(false);
@@ -64,7 +64,7 @@ export default function Train() {
   const [showBatchErgoPayModal, setShowBatchErgoPayModal] = useState(false);
 
   const { data: creature, loading: creatureLoading, refetch: refetchCreature } = useCreature(creatureId || null);
-  const { data: userCreatures, loading: creaturesLoading, refetch: refetchCreatures } = useCreaturesByWallet(address);
+  const { data: userCreatures, loading: creaturesLoading, refetch: refetchCreatures } = useCreaturesByWallet(address, chain);
   const { data: collections } = useCollections();
   const { active: activeCollections, toggle: toggleCollection, matches: matchesCollection } = useCollectionFilter();
   const { data: trainingLogs, loading: logsLoading, refetch: refetchLogs } = useTrainingLog(creatureId || null);
@@ -202,6 +202,29 @@ export default function Train() {
         const result = await (trainBatch.mutate as any)(batchCreatures, address, txId, paymentCurrency);
         setBatchResult(result);
         setShowBatchResult(true);
+      } else if (walletType === 'ronin') {
+        // RON payment via Ronin Wallet
+        const roninTreasury = batchGameConfig?.roninTreasuryAddress ?? '0x080723FBb6De9CEF0b0060B8Fc5b26172beB689A';
+        const roninFeeWei = batchGameConfig?.roninTrainingFeeWei ?? '10000000000000000';
+        const totalWei = (BigInt(roninFeeWei) * BigInt(count)).toString();
+
+        // Build memo with CC#s
+        const ccNums = batchCreatures.map((c) => {
+          const cr = (userCreatures || []).find((uc) => uc.id === c.creatureId);
+          return cr ? `#${cr.tokenId}` : null;
+        }).filter(Boolean).join(', ');
+        const memo = `CyberPets Racing: Batch Training - CC ${ccNums}`;
+
+        const txId = await buildAndSubmitRoninFee(totalWei, roninTreasury, memo);
+
+        setBatchTxId(txId);
+        setBatchPaymentCurrency('ron');
+        setBatchFeeTokenName(undefined);
+        setBatchFeeTokenAmount(undefined);
+        setBatchFeeErg(undefined);
+        const result = await (trainBatch.mutate as any)(batchCreatures, address, txId, 'ron');
+        setBatchResult(result);
+        setShowBatchResult(true);
       } else if (walletType === 'ergopay') {
         // ErgoPay: request payment, modal takes over
         const txReq = await requestErgoPayTx({
@@ -226,7 +249,7 @@ export default function Train() {
     } finally {
       setBatchSubmitting(false);
     }
-  }, [address, walletType, batchRequireFees, batchTreasuryErgoTree, batchTrainingFeeNanoerg, batchFeeToken, batchTrainingFeeToken, trainBatch, userCreatures]);
+  }, [address, walletType, batchRequireFees, batchTreasuryErgoTree, batchTrainingFeeNanoerg, batchFeeToken, batchTrainingFeeToken, trainBatch, userCreatures, batchGameConfig, buildAndSubmitRoninFee]);
 
   const handleBatchResultClose = useCallback(() => {
     setShowBatchResult(false);
@@ -286,6 +309,7 @@ export default function Train() {
                 requireFees={batchRequireFees}
                 feeToken={batchFeeToken}
                 trainingFeeNanoerg={batchTrainingFeeNanoerg}
+                chain={chain}
                 onSubmit={handleBatchSubmit}
                 submitting={batchSubmitting}
                 error={batchError}
@@ -495,6 +519,26 @@ export default function Train() {
         setTrainResult(result);
         setShowConfirm(false);
         setShowResult(true);
+      } else if (walletType === 'ronin') {
+        // RON payment via Ronin Wallet
+        const roninTreasury = gameConfig?.roninTreasuryAddress ?? '0x080723FBb6De9CEF0b0060B8Fc5b26172beB689A';
+        const roninFeeWei = gameConfig?.roninTrainingFeeWei ?? '10000000000000000';
+        const memo = `CyberPets Racing: Training - CC #${creature.tokenId} - ${selectedActivity.label}`;
+        const txId = await buildAndSubmitRoninFee(roninFeeWei, roninTreasury, memo);
+
+        setLastTxId(txId);
+        setLastPaymentCurrency('ron');
+        const result = await train.mutate(
+          creatureId,
+          selectedActivity.id as Activity,
+          address,
+          selectedBoostIds.length > 0 ? selectedBoostIds : undefined,
+          txId,
+          'ron',
+        );
+        setTrainResult(result);
+        setShowConfirm(false);
+        setShowResult(true);
       } else if (walletType === 'ergopay') {
         // ErgoPay: close confirm modal, ErgoPay modal takes over
         setShowConfirm(false);
@@ -646,6 +690,7 @@ export default function Train() {
           feeToken={feeToken}
           trainingFeeNanoerg={trainingFeeNanoerg}
           trainingFeeToken={trainingFeeToken ?? undefined}
+          roninTrainingFeeWei={gameConfig?.roninTrainingFeeWei}
         />
 
         <TrainingResultModal
@@ -657,9 +702,9 @@ export default function Train() {
           preTrainStats={preTrainStats}
           trainResult={trainResult}
           txId={lastTxId}
-          feeErg={requireFees && lastPaymentCurrency !== 'token' ? trainingFeeNanoerg / 1_000_000_000 : undefined}
-          feeTokenName={lastPaymentCurrency === 'token' && feeToken ? feeToken.name : undefined}
-          feeTokenAmount={lastPaymentCurrency === 'token' && trainingFeeToken ? trainingFeeToken : undefined}
+          feeErg={requireFees && lastPaymentCurrency !== 'token' && lastPaymentCurrency !== 'ron' ? trainingFeeNanoerg / 1_000_000_000 : undefined}
+          feeTokenName={lastPaymentCurrency === 'token' && feeToken ? feeToken.name : lastPaymentCurrency === 'ron' ? 'RON' : undefined}
+          feeTokenAmount={lastPaymentCurrency === 'token' && trainingFeeToken ? trainingFeeToken : lastPaymentCurrency === 'ron' ? 0.01 : undefined}
         />
 
         {ergoPayTx && (

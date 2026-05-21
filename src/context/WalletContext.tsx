@@ -23,12 +23,22 @@ import {
   type ErgoPaySession,
 } from '@/lib/ergo/ergopay';
 import type { SignedMessage } from '@/lib/ergo/types';
+import {
+  isRoninInstalled as checkRoninInstalled,
+  connectRonin,
+  autoConnectRonin,
+  disconnectRonin,
+  signMessageRonin,
+  type RoninWalletConnector,
+} from '@/lib/ronin/client';
+import { buildAndSubmitRoninFeeTx } from '@/lib/ronin/transactions';
 
 // ============================================
 // Types
 // ============================================
 
-export type WalletType = 'nautilus' | 'ergopay' | null;
+export type WalletType = 'nautilus' | 'ergopay' | 'ronin' | null;
+export type ChainType = 'ergo' | 'ronin';
 
 export interface ErgoPaySessionState {
   sessionId: string;
@@ -43,18 +53,21 @@ interface WalletContextType {
   connected: boolean;
   connect: () => void; // Opens wallet selection dialog
   disconnect: () => Promise<void>;
+  chain: ChainType | null; // Derived from walletType
 
   // Capability fields
   isInstalled: boolean; // Nautilus detected
+  isRoninInstalled: boolean; // Ronin Wallet detected
   loading: boolean;
   error: string | null;
   balance: string | null;
   walletType: WalletType;
-  canSign: boolean;    // true for Nautilus, false for ErgoPay
-  canSubmitTx: boolean; // true for Nautilus, false for ErgoPay
+  canSign: boolean;    // true for Nautilus + Ronin, false for ErgoPay
+  canSubmitTx: boolean; // true for Nautilus, false for ErgoPay + Ronin (for now)
 
-  // Nautilus-only capabilities (throw for ErgoPay)
+  // Signing (works for Nautilus + Ronin, throws for ErgoPay)
   signMessage: (message: string) => Promise<SignedMessage>;
+  // Ergo TX capabilities (Nautilus-only, throw for ErgoPay + Ronin)
   buildAndSubmitEntryFee: (
     feeNanoErgs: number,
     treasuryErgoTree: string,
@@ -65,6 +78,10 @@ interface WalletContextType {
     treasuryErgoTree: string,
     metadata?: TxMetadata
   ) => Promise<string>;
+  // Ronin TX capabilities
+  buildAndSubmitRoninFee: (feeWei: string, treasuryAddress: string, memo?: string) => Promise<string>;
+  // Ronin provider access (for discovery + raw RPC)
+  getRoninProvider: () => Promise<any>;
 
   // Wallet selection dialog
   showWalletSelect: boolean;
@@ -73,6 +90,7 @@ interface WalletContextType {
   // Direct connect methods (called from wallet selection dialog)
   connectNautilusWallet: () => Promise<void>;
   connectErgoPayWallet: () => Promise<void>;
+  connectRoninWallet: () => Promise<void>;
   cancelErgoPay: () => void;
 
   // ErgoPay session (for QR code / polling UI)
@@ -88,8 +106,8 @@ const WalletContext = createContext<WalletContextType | undefined>(undefined);
 const WALLET_STORAGE_KEY = 'cyberpets-wallet';
 
 interface StoredWallet {
-  type: 'nautilus' | 'ergopay';
-  address?: string; // Only for ErgoPay
+  type: 'nautilus' | 'ergopay' | 'ronin';
+  address?: string; // For ErgoPay + Ronin
 }
 
 function loadStoredWallet(): StoredWallet | null {
@@ -139,11 +157,14 @@ export function WalletProvider({ children }: WalletProviderProps) {
   const [ergoPaySession, setErgoPaySession] = useState<ErgoPaySessionState | null>(null);
 
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const roninConnectorRef = useRef<RoninWalletConnector | null>(null);
+  const [isRoninAvailable, setIsRoninAvailable] = useState(false);
 
-  // Check if Nautilus is installed (with delay for extension injection)
+  // Check if wallet extensions are installed (with delay for extension injection)
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsInstalled(isNautilusInstalled());
+      setIsRoninAvailable(checkRoninInstalled());
     }, 100);
     return () => clearTimeout(timer);
   }, []);
@@ -191,6 +212,36 @@ export function WalletProvider({ children }: WalletProviderProps) {
       setConnected(true);
       setWalletType('ergopay');
       setBalance(null); // Can't query balance without Nautilus
+    }
+
+    if (stored.type === 'ronin' && stored.address) {
+      // Ronin: attempt auto-reconnect via SDK, fall back to trusting stored address
+      const timer = setTimeout(async () => {
+        try {
+          const result = await autoConnectRonin();
+          if (result) {
+            roninConnectorRef.current = result.connector;
+            setAddress(result.account);
+            setConnected(true);
+            setWalletType('ronin');
+            setBalance(null);
+            // Update stored address if it changed
+            if (result.account !== stored.address) {
+              saveWallet({ type: 'ronin', address: result.account });
+            }
+          } else {
+            // SDK can't auto-reconnect but we have a stored address — trust it
+            // (signing will re-request connector on demand)
+            setAddress(stored.address);
+            setConnected(true);
+            setWalletType('ronin');
+            setBalance(null);
+          }
+        } catch {
+          clearWallet();
+        }
+      }, 150);
+      return () => clearTimeout(timer);
     }
   }, []);
 
@@ -243,6 +294,28 @@ export function WalletProvider({ children }: WalletProviderProps) {
       const msg = err instanceof Error ? err.message : 'Failed to connect';
       setError(msg);
       throw err;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const connectRoninWallet = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setShowWalletSelect(false);
+
+    try {
+      const { connector, account } = await connectRonin();
+      roninConnectorRef.current = connector;
+
+      setAddress(account);
+      setBalance(null); // RON balance fetching deferred to later phase
+      setConnected(true);
+      setWalletType('ronin');
+      saveWallet({ type: 'ronin', address: account });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to connect Ronin Wallet';
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -319,6 +392,10 @@ export function WalletProvider({ children }: WalletProviderProps) {
         // Ignore disconnect errors
       }
     }
+    if (walletType === 'ronin' && roninConnectorRef.current) {
+      await disconnectRonin(roninConnectorRef.current);
+      roninConnectorRef.current = null;
+    }
     if (pollingRef.current) {
       clearInterval(pollingRef.current);
       pollingRef.current = null;
@@ -337,10 +414,19 @@ export function WalletProvider({ children }: WalletProviderProps) {
   const signMessage = useCallback(
     async (message: string): Promise<SignedMessage> => {
       if (!address) throw new Error('Wallet not connected');
-      if (walletType !== 'nautilus') {
-        throw new Error('Message signing is not available with ErgoPay wallet');
+      if (walletType === 'nautilus') {
+        return await ergoSignMessage(address, message);
       }
-      return await ergoSignMessage(address, message);
+      if (walletType === 'ronin') {
+        if (!roninConnectorRef.current) {
+          // Re-request connector if ref was lost (e.g., page reload with trusted address)
+          const result = await autoConnectRonin();
+          if (!result) throw new Error('Ronin Wallet not available for signing');
+          roninConnectorRef.current = result.connector;
+        }
+        return await signMessageRonin(roninConnectorRef.current, address, message);
+      }
+      throw new Error('Message signing is not available with ErgoPay wallet');
     },
     [address, walletType]
   );
@@ -367,8 +453,33 @@ export function WalletProvider({ children }: WalletProviderProps) {
     [connected, walletType]
   );
 
-  const canSign = walletType === 'nautilus';
-  const canSubmitTx = walletType === 'nautilus';
+  const buildAndSubmitRoninFee = useCallback(
+    async (feeWei: string, treasuryAddress: string, memo?: string): Promise<string> => {
+      if (!connected || !address) throw new Error('Wallet not connected');
+      if (walletType !== 'ronin') throw new Error('RON payments require Ronin Wallet');
+      if (!roninConnectorRef.current) {
+        // Try auto-reconnect first, fall back to fresh connect (prompts user)
+        const result = await autoConnectRonin() ?? await connectRonin();
+        roninConnectorRef.current = result.connector;
+      }
+      const provider = await roninConnectorRef.current.getProvider();
+      return await buildAndSubmitRoninFeeTx(provider, address, treasuryAddress, feeWei, memo);
+    },
+    [connected, address, walletType]
+  );
+
+  const getRoninProvider = useCallback(async (): Promise<any> => {
+    if (walletType !== 'ronin') throw new Error('Not connected to Ronin Wallet');
+    if (!roninConnectorRef.current) {
+      const result = await autoConnectRonin() ?? await connectRonin();
+      roninConnectorRef.current = result.connector;
+    }
+    return await roninConnectorRef.current.getProvider();
+  }, [walletType]);
+
+  const canSign = walletType === 'nautilus' || walletType === 'ronin';
+  const canSubmitTx = walletType === 'nautilus' || walletType === 'ronin';
+  const chain: ChainType | null = walletType === 'ronin' ? 'ronin' : walletType ? 'ergo' : null;
 
   return (
     <WalletContext.Provider
@@ -377,7 +488,9 @@ export function WalletProvider({ children }: WalletProviderProps) {
         connected,
         connect,
         disconnect,
+        chain,
         isInstalled,
+        isRoninInstalled: isRoninAvailable,
         loading,
         error,
         balance,
@@ -387,10 +500,13 @@ export function WalletProvider({ children }: WalletProviderProps) {
         signMessage,
         buildAndSubmitEntryFee,
         buildAndSubmitTokenFee,
+        buildAndSubmitRoninFee,
+        getRoninProvider,
         showWalletSelect,
         setShowWalletSelect,
         connectNautilusWallet,
         connectErgoPayWallet,
+        connectRoninWallet,
         cancelErgoPay,
         ergoPaySession,
       }}

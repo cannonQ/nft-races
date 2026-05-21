@@ -39,8 +39,7 @@ import { TreatmentDef, TreatmentStartResponse, PaymentCurrency } from '@/types/g
 import { PaymentSelector } from '@/components/ui/PaymentSelector';
 import { buildAndSubmitTokenFeeTx } from '@/lib/ergo/transactions';
 import { cn } from '@/lib/utils';
-
-const EXPLORER_TX_URL = 'https://ergexplorer.com/transactions#';
+import { getExplorerTxUrl } from '@/lib/explorer';
 
 const TIER_META: Record<string, { icon: typeof Zap; color: string; accent: string }> = {
   stim_pack:  { icon: Zap,        color: 'text-yellow-400', accent: 'border-yellow-400/40 hover:border-yellow-400/70' },
@@ -66,7 +65,7 @@ function describeSharpnessEffect(def: TreatmentDef): string {
 export default function Treatment() {
   const { creatureId } = useParams();
   const navigate = useNavigate();
-  const { address, walletType, buildAndSubmitEntryFee } = useWallet();
+  const { address, walletType, chain, buildAndSubmitEntryFee, buildAndSubmitRoninFee } = useWallet();
 
   const [selectedTier, setSelectedTier] = useState<{ key: string; def: TreatmentDef } | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -83,7 +82,7 @@ export default function Treatment() {
   const [showErgoPayModal, setShowErgoPayModal] = useState(false);
 
   const { data: creature, loading: creatureLoading, refetch: refetchCreature } = useCreature(creatureId || null);
-  const { data: userCreatures, loading: creaturesLoading } = useCreaturesByWallet(address);
+  const { data: userCreatures, loading: creaturesLoading } = useCreaturesByWallet(address, chain);
   const { data: collections } = useCollections();
   const { active: activeCollections, toggle: toggleCollection, matches: matchesCollection } = useCollectionFilter();
   const { data: gameConfig } = useGameConfig(creature?.collectionId);
@@ -225,7 +224,7 @@ export default function Treatment() {
     setSelectedTier({ key, def });
     setShowConfirm(true);
     setTreatmentError(null);
-    setPaymentCurrency(feeToken ? 'token' : 'erg');
+    setPaymentCurrency(chain === 'ronin' ? 'ron' : feeToken ? 'token' : 'erg');
   };
 
   const handleConfirm = async () => {
@@ -273,6 +272,28 @@ export default function Treatment() {
           address,
           txId,
           paymentCurrency,
+        );
+        setTreatmentResult(result);
+        setShowConfirm(false);
+        setShowResult(true);
+      } else if (walletType === 'ronin') {
+        // RON payment via Ronin Wallet
+        const roninTreasury = gameConfig?.roninTreasuryAddress ?? '0x080723FBb6De9CEF0b0060B8Fc5b26172beB689A';
+        const roninTreatmentFees = gameConfig?.roninTreatmentFeesWei as Record<string, string> | null;
+        const feeWei = roninTreatmentFees?.[selectedTier.key];
+        if (!feeWei) {
+          throw new Error('RON treatment fee not configured for this tier');
+        }
+        const memo = `CyberPets Racing: Treatment - CC #${creature.tokenId} - ${selectedTier.def.name}`;
+        const txId = await buildAndSubmitRoninFee(feeWei, roninTreasury, memo);
+
+        setLastTxId(txId);
+        const result = await (treatmentMutation.mutate as any)(
+          creatureId,
+          selectedTier.key,
+          address,
+          txId,
+          'ron',
         );
         setTreatmentResult(result);
         setShowConfirm(false);
@@ -431,13 +452,25 @@ export default function Treatment() {
                     <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
                       <span className="text-xs text-muted-foreground">Cost</span>
                       <div className="text-right">
-                        <span className="font-mono text-sm font-semibold text-foreground">
-                          {costErg} ERG
-                        </span>
-                        {feeToken?.treatment_fees?.[key] && (
-                          <span className="font-mono text-xs text-muted-foreground ml-1.5">
-                            / {feeToken.treatment_fees[key]} {feeToken.name}
+                        {chain === 'ronin' ? (
+                          <span className="font-mono text-sm font-semibold text-foreground">
+                            {(() => {
+                              const roninTreatmentFees = gameConfig?.roninTreatmentFeesWei as Record<string, string> | null;
+                              const feeWei = roninTreatmentFees?.[key];
+                              return feeWei ? `${(Number(feeWei) / 1e18).toFixed(4)} RON` : `${costErg} ERG`;
+                            })()}
                           </span>
+                        ) : (
+                          <>
+                            <span className="font-mono text-sm font-semibold text-foreground">
+                              {costErg} ERG
+                            </span>
+                            {feeToken?.treatment_fees?.[key] && (
+                              <span className="font-mono text-xs text-muted-foreground ml-1.5">
+                                / {feeToken.treatment_fees[key]} {feeToken.name}
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                     </div>
@@ -476,6 +509,19 @@ export default function Treatment() {
                     <span className="font-mono text-primary">{describeSharpnessEffect(selectedTier.def)}</span>
                   </div>
                   {requireFees && (() => {
+                    if (chain === 'ronin') {
+                      const roninTreatmentFees = gameConfig?.roninTreatmentFeesWei as Record<string, string> | null;
+                      const feeWei = roninTreatmentFees?.[selectedTier.key];
+                      const ronAmount = feeWei ? (Number(feeWei) / 1e18).toFixed(4) : '?';
+                      return (
+                        <div className="flex justify-between pt-2 border-t border-border">
+                          <span className="text-muted-foreground">Cost</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {ronAmount} RON
+                          </span>
+                        </div>
+                      );
+                    }
                     const treatmentTokenFee = feeToken?.treatment_fees?.[selectedTier.key] ?? null;
                     const showTokenOption = feeToken && treatmentTokenFee && (walletType === 'nautilus' || walletType === 'ergopay');
                     if (showTokenOption) {
@@ -524,9 +570,15 @@ export default function Treatment() {
                 className="bg-primary text-primary-foreground"
               >
                 {isSubmitting ? 'Starting...' : requireFees && selectedTier
-                  ? paymentCurrency === 'token' && feeToken?.treatment_fees?.[selectedTier.key]
-                    ? `Pay ${feeToken.treatment_fees[selectedTier.key]} ${feeToken.name}`
-                    : `Pay ${selectedTier.def.cost_nanoerg / 1_000_000_000} ERG`
+                  ? chain === 'ronin'
+                    ? (() => {
+                        const roninTreatmentFees = gameConfig?.roninTreatmentFeesWei as Record<string, string> | null;
+                        const feeWei = roninTreatmentFees?.[selectedTier.key];
+                        return `Pay ${feeWei ? (Number(feeWei) / 1e18).toFixed(4) : '?'} RON`;
+                      })()
+                    : paymentCurrency === 'token' && feeToken?.treatment_fees?.[selectedTier.key]
+                      ? `Pay ${feeToken.treatment_fees[selectedTier.key]} ${feeToken.name}`
+                      : `Pay ${selectedTier.def.cost_nanoerg / 1_000_000_000} ERG`
                   : 'Start Treatment'}
               </Button>
             </DialogFooter>
@@ -562,7 +614,7 @@ export default function Treatment() {
                 </div>
                 {lastTxId && (
                   <a
-                    href={`${EXPLORER_TX_URL}${lastTxId}`}
+                    href={getExplorerTxUrl(lastTxId)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center gap-1.5 text-xs text-accent hover:text-accent/80 font-mono transition-colors"

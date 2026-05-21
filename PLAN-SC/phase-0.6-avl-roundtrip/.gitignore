@@ -1,0 +1,19 @@
+# Secrets
+.env
+
+# SBT
+target/
+project/target/
+project/project/
+
+# Plasma LevelDB storage
+plasma-db/
+
+# IDE
+.idea/
+.bsp/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db

@@ -8,6 +8,7 @@
 import type { CollectionLoader } from './types.js';
 import { CyberPetsLoader } from './cyberpets.js';
 import { AnetaAngelsLoader } from './aneta-angels.js';
+import { CyberCitizensRoninLoader } from './cybercitizens-ronin.js';
 
 // ---------------------------------------------------------------------------
 // Registry — instantiate loaders once at module scope
@@ -16,6 +17,7 @@ import { AnetaAngelsLoader } from './aneta-angels.js';
 const loaders: CollectionLoader[] = [
   new CyberPetsLoader(),
   new AnetaAngelsLoader(),
+  new CyberCitizensRoninLoader(),
 ];
 
 const loadersBySlug = new Map<string, CollectionLoader>(
@@ -36,9 +38,15 @@ export function getLoaderBySlug(slug: string): CollectionLoader | undefined {
   return loadersBySlug.get(slug);
 }
 
-/** Find the loader that recognizes a given token_id. Returns undefined if no match. */
-export function findLoaderForToken(tokenId: string): CollectionLoader | undefined {
-  return loaders.find(l => l.isToken(tokenId));
+/**
+ * Find the loader that recognizes a given token_id.
+ * Chain parameter prevents collisions between Ergo hex IDs and Ronin uint256 IDs.
+ */
+export function findLoaderForToken(
+  tokenId: string,
+  chain: 'ergo' | 'ronin' = 'ergo',
+): CollectionLoader | undefined {
+  return loaders.find(l => l.chain === chain && l.isToken(tokenId));
 }
 
 // Re-export types for convenience

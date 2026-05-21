@@ -284,6 +284,8 @@ export interface Season {
 export interface Collection {
   id: string;
   name: string;
+  chain?: string;
+  contractAddress?: string;
 }
 
 // Fee token config (from collection's game_config_overrides)
@@ -302,7 +304,7 @@ export interface BabelConfig {
 }
 
 // Payment currency choice
-export type PaymentCurrency = 'erg' | 'token';
+export type PaymentCurrency = 'erg' | 'token' | 'ron';
 
 // Leaderboard entry
 export interface LeaderboardEntry {
@@ -444,6 +446,7 @@ export interface WalletLedger {
   seasonPrizePoolNanoerg: number;
   seasonPrizePoolErg: number;
   prizePools: CollectionPrizePool[];
+  ronEntryCount: number;
   trainingCount: number;
   racesEntered: number;
   creatureSpending: CreatureSpending[];

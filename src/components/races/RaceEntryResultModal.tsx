@@ -9,8 +9,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Race, RaceType } from '@/types/game';
 import { cn } from '@/lib/utils';
-
-const EXPLORER_TX_URL = 'https://ergexplorer.com/transactions#';
+import { getExplorerTxUrl } from '@/lib/explorer';
 
 const typeColors: Record<RaceType, string> = {
   sprint: 'text-race-sprint',
@@ -142,7 +141,7 @@ export function RaceEntryResultModal({
               </p>
             </div>
             <a
-              href={`${EXPLORER_TX_URL}${txId}`}
+              href={getExplorerTxUrl(txId)}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1.5 text-xs text-accent hover:text-accent/80 font-mono shrink-0 transition-colors"

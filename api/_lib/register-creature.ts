@@ -28,8 +28,9 @@ export async function registerCreature(
   baseStatTemplate: Record<string, any>,
   traitMapping: Record<string, any>,
   loader: CollectionLoader,
+  tokenOverride?: import('./collections/types.js').TokenEntry,
 ): Promise<RegisterResult> {
-  const token = loader.getToken(tokenId);
+  const token = tokenOverride ?? loader.getToken(tokenId);
   if (!token) {
     return { success: false, error: 'Token not found in collection data' };
   }

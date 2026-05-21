@@ -24,6 +24,8 @@ export function useCollections(): ApiResponse<Collection[]> {
       const collections: Collection[] = (raw ?? []).map((c: any) => ({
         id: c.id,
         name: c.name,
+        chain: c.chain || undefined,
+        contractAddress: c.contract_address || undefined,
       }));
       setData(collections);
     } catch (err) {

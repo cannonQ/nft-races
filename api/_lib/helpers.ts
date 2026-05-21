@@ -21,6 +21,16 @@ export function isValidErgoAddr(val: unknown): val is string {
   return typeof val === 'string' && /^[1-9A-HJ-NP-Za-km-z]{30,60}$/.test(val);
 }
 
+/** Validate a string looks like a Ronin/EVM address (0x-prefixed, 42 hex chars). */
+export function isValidRoninAddress(val: unknown): val is string {
+  return typeof val === 'string' && /^0x[0-9a-fA-F]{40}$/.test(val);
+}
+
+/** Chain-aware address validation. */
+export function isValidAddress(val: unknown, chain: 'ergo' | 'ronin' = 'ergo'): val is string {
+  return chain === 'ronin' ? isValidRoninAddress(val) : isValidErgoAddr(val);
+}
+
 /** Fetch the latest Ergo block hash and height from Explorer. */
 export async function getLatestErgoBlock(): Promise<{ hash: string; height: number }> {
   const res = await fetch(`${ERGO_EXPLORER_API}/blocks?limit=1`, {

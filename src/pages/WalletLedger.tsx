@@ -9,8 +9,7 @@ import { useWalletLedger, useCollections } from '@/api';
 import { useWallet } from '@/context/WalletContext';
 import { useCollectionFilter } from '@/hooks/useCollectionFilter';
 import { cn } from '@/lib/utils';
-
-const EXPLORER_TX_URL = 'https://ergexplorer.com/transactions#';
+import { getExplorerTxUrl } from '@/lib/explorer';
 
 export default function WalletLedger() {
   const { address } = useWallet();
@@ -46,7 +45,7 @@ export default function WalletLedger() {
     );
   }
 
-  const hasActivity = ledger && (ledger.totalSpent > 0 || ledger.totalEarned > 0);
+  const hasActivity = ledger && (ledger.totalSpent > 0 || ledger.totalEarned > 0 || (ledger.ronEntryCount ?? 0) > 0);
 
   // Derive filtered stats from entries when a collection filter is active
   const filteredEntries = ledger?.entries.filter((e) => matchesCollection(e.collectionId ?? undefined)) ?? [];
@@ -55,6 +54,10 @@ export default function WalletLedger() {
   const filteredSpentErg = isFiltered
     ? filteredEntries.filter((e) => e.amountNanoerg < 0).reduce((sum, e) => sum + Math.abs(e.amountErg), 0)
     : ledger?.totalSpentErg ?? 0;
+
+  // Compute RON spent from entries with feeTokenId='RON'
+  const ronEntries = filteredEntries.filter((e) => e.feeTokenId === 'RON');
+  const filteredSpentRon = ronEntries.reduce((sum, e) => sum + (e.feeTokenAmount ?? 0), 0) / 1e18;
 
   const filteredPrizePoolErg = isFiltered
     ? (ledger?.prizePools ?? []).filter((p) => activeCollections.has(p.collectionId)).reduce((sum, p) => sum + p.prizePoolErg, 0)
@@ -107,9 +110,11 @@ export default function WalletLedger() {
                   <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Burned</span>
                 </div>
                 <p className="font-mono text-2xl font-bold text-foreground">
-                  {filteredSpentErg.toFixed(2)}
+                  {filteredSpentErg > 0 ? filteredSpentErg.toFixed(2) : filteredSpentRon.toFixed(4)}
                 </p>
-                <p className="text-xs text-muted-foreground mt-1">ERG invested</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {filteredSpentErg > 0 ? 'ERG' : 'RON'} invested
+                </p>
               </div>
 
               <div className="cyber-card rounded-xl p-4">
@@ -201,18 +206,20 @@ export default function WalletLedger() {
                             isDebit ? 'text-destructive' : 'text-accent'
                           )}
                         >
-                          {entry.feeTokenAmount
-                            ? `${isDebit ? '-' : '+'}${entry.feeTokenAmount} ${entry.feeTokenName ?? 'TOKEN'}`
-                            : `${isDebit ? '' : '+'}${entry.amountErg.toFixed(2)} ERG`
+                          {entry.feeTokenId === 'RON' && entry.feeTokenAmount
+                            ? `${isDebit ? '-' : '+'}${(entry.feeTokenAmount / 1e18).toFixed(4)} RON`
+                            : entry.feeTokenAmount
+                              ? `${isDebit ? '-' : '+'}${entry.feeTokenAmount} ${entry.feeTokenName ?? 'TOKEN'}`
+                              : `${isDebit ? '' : '+'}${entry.amountErg.toFixed(2)} ERG`
                           }
                         </span>
                         {entry.txId ? (
                           <a
-                            href={`${EXPLORER_TX_URL}${entry.txId}`}
+                            href={getExplorerTxUrl(entry.txId)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-accent/60 hover:text-accent transition-colors"
-                            title="View on Ergo Explorer"
+                            title={entry.txId?.startsWith('0x') ? 'View on Ronin Explorer' : 'View on Ergo Explorer'}
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>

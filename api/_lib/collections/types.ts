@@ -20,6 +20,9 @@ export interface CollectionLoader {
   /** Collection slug — used in URLs, logs, and as a registry key. Must match DB `collections.name`. */
   readonly slug: string;
 
+  /** Blockchain this collection lives on. */
+  readonly chain: 'ergo' | 'ronin';
+
   /** Check if a token_id belongs to this collection's circulating set. */
   isToken(tokenId: string): boolean;
 

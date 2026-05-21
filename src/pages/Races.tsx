@@ -24,13 +24,13 @@ export default function Races() {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [entryError, setEntryError] = useState<string | null>(null);
   const [isEntering, setIsEntering] = useState(false);
-  const { address, walletType } = useWallet();
+  const { address, walletType, chain, buildAndSubmitRoninFee } = useWallet();
   const { data: races, loading, refetch: refetchRaces } = useRaces();
   const { data: collections } = useCollections();
   const { data: gameConfig } = useGameConfig(selectedRace?.collectionId);
   const enterRace = useEnterRace();
   const enterRaceBatch = useEnterRaceBatch();
-  const { data: creatures } = useCreaturesByWallet(address);
+  const { data: creatures } = useCreaturesByWallet(address, chain);
   const { active: activeCollections, toggle: toggleCollection, matches: matchesCollection } = useCollectionFilter();
   const [searchParams, setSearchParams] = useSearchParams();
   const raceView = (searchParams.get('view') as 'all' | 'open' | 'completed') || 'all';
@@ -125,6 +125,26 @@ export default function Races() {
         const result = await enterRaceBatch.mutate(selectedRace.id, creatureIds, address, txId, paymentCurrency);
         setLastTxId(txId);
         setLastPaymentCurrency(paymentCurrency);
+        setLastEnteredCount(result.entries.length);
+        if (result.errors && result.errors.length > 0) {
+          setEntryError(`${result.errors.length} failed: ${result.errors[0].error}`);
+        }
+      } else if (walletType === 'ronin') {
+        // RON payment via Ronin Wallet
+        const roninTreasury = gameConfig?.roninTreasuryAddress ?? '0x080723FBb6De9CEF0b0060B8Fc5b26172beB689A';
+        const roninFeeWei = gameConfig?.roninRaceEntryFeeWei ?? '50000000000000000';
+        // Total fee = per-entry fee * number of creatures
+        const totalWei = BigInt(roninFeeWei) * BigInt(creatureIds.length);
+        const ccNums = creatureIds.map(id => {
+          const c = creatures?.find(cr => cr.id === id);
+          return c ? `#${c.tokenId}` : '';
+        }).filter(Boolean).join(', ');
+        const memo = `CyberPets Racing: Race entry - ${ccNums ? `CC ${ccNums} - ` : ''}${selectedRace.name}`;
+        const txId = await buildAndSubmitRoninFee('0x' + totalWei.toString(16), roninTreasury, memo);
+
+        const result = await enterRaceBatch.mutate(selectedRace.id, creatureIds, address, txId, 'ron');
+        setLastTxId(txId);
+        setLastPaymentCurrency('ron');
         setLastEnteredCount(result.entries.length);
         if (result.errors && result.errors.length > 0) {
           setEntryError(`${result.errors.length} failed: ${result.errors[0].error}`);
@@ -340,6 +360,7 @@ export default function Races() {
           walletType={walletType}
           submitting={isEntering}
           feeToken={feeToken}
+          roninRaceEntryFeeWei={gameConfig?.roninRaceEntryFeeWei}
         />
 
         {/* Entry Result Modal */}
@@ -357,10 +378,11 @@ export default function Races() {
           race={selectedRace}
           enteredCount={lastEnteredCount}
           txId={lastTxId}
-          feeErg={requireFees && lastPaymentCurrency !== 'token' && selectedRace ? Math.round(selectedRace.entryFee * lastEnteredCount * 1e8) / 1e8 : undefined}
-          feeTokenName={lastPaymentCurrency === 'token' && feeToken ? feeToken.name : undefined}
+          feeErg={requireFees && lastPaymentCurrency !== 'token' && lastPaymentCurrency !== 'ron' && selectedRace ? Math.round(selectedRace.entryFee * lastEnteredCount * 1e8) / 1e8 : undefined}
+          feeTokenName={lastPaymentCurrency === 'token' && feeToken ? feeToken.name : lastPaymentCurrency === 'ron' ? 'RON' : undefined}
           feeTokenAmount={lastPaymentCurrency === 'token' && feeToken && selectedRace
             ? (selectedRace.entryFeeToken ?? feeToken.default_race_entry_fee ?? 0) * lastEnteredCount
+            : lastPaymentCurrency === 'ron' ? 0.05 * lastEnteredCount
             : undefined
           }
         />

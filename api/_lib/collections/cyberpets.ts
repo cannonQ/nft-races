@@ -179,6 +179,7 @@ function computeCyberPetBaseStats(
 
 export class CyberPetsLoader implements CollectionLoader {
   readonly slug = 'CyberPets';
+  readonly chain = 'ergo' as const;
 
   isToken(tokenId: string): boolean {
     return getTokenIndex().has(tokenId);

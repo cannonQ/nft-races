@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Wallet, Loader2, AlertCircle, Smartphone, Monitor, X, User, LogOut } from 'lucide-react';
+import { Wallet, Loader2, AlertCircle, Smartphone, Monitor, Globe, X, User, LogOut } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,6 +24,7 @@ import { isMobileDevice } from '@/lib/ergo/ergopay';
 
 const NAUTILUS_INSTALL_URL =
   'https://chrome.google.com/webstore/detail/nautilus-wallet/gjlmehlldlphhljhpnlddaodbjjcchai';
+const RONIN_INSTALL_URL = 'https://wallet.roninchain.com';
 
 export function WalletConnect() {
   const {
@@ -32,6 +33,7 @@ export function WalletConnect() {
     connect,
     disconnect,
     isInstalled,
+    isRoninInstalled,
     loading,
     error,
     walletType,
@@ -39,6 +41,7 @@ export function WalletConnect() {
     setShowWalletSelect,
     connectNautilusWallet,
     connectErgoPayWallet,
+    connectRoninWallet,
     cancelErgoPay,
     ergoPaySession,
   } = useWallet();
@@ -107,10 +110,12 @@ export function WalletConnect() {
             <Button
               variant="outline"
               className="text-sm border-primary/50 hover:border-primary bg-primary/10 text-primary glow-cyan transition-all duration-300 w-full sm:w-auto max-w-[200px]"
-              title={`${address}\n${walletType === 'ergopay' ? 'ErgoPay' : 'Nautilus'}`}
+              title={`${address}\n${walletType === 'ergopay' ? 'ErgoPay' : walletType === 'ronin' ? 'Ronin' : 'Nautilus'}`}
             >
               {walletType === 'ergopay' ? (
                 <Smartphone className="w-4 h-4 mr-2 flex-shrink-0" />
+              ) : walletType === 'ronin' ? (
+                <Globe className="w-4 h-4 mr-2 flex-shrink-0" />
               ) : (
                 <Wallet className="w-4 h-4 mr-2 flex-shrink-0" />
               )}
@@ -254,8 +259,10 @@ export function WalletConnect() {
             // Phase A: Wallet selection
             <WalletSelection
               isNautilusInstalled={isInstalled}
+              isRoninInstalled={isRoninInstalled}
               isMobile={isMobile}
               onSelectNautilus={connectNautilusWallet}
+              onSelectRonin={connectRoninWallet}
               onSelectErgoPay={connectErgoPayWallet}
             />
           )}
@@ -271,13 +278,17 @@ export function WalletConnect() {
 
 function WalletSelection({
   isNautilusInstalled,
+  isRoninInstalled,
   isMobile,
   onSelectNautilus,
+  onSelectRonin,
   onSelectErgoPay,
 }: {
   isNautilusInstalled: boolean;
+  isRoninInstalled: boolean;
   isMobile: boolean;
   onSelectNautilus: () => void;
+  onSelectRonin: () => void;
   onSelectErgoPay: () => void;
 }) {
   return (
@@ -285,12 +296,12 @@ function WalletSelection({
       <DialogHeader>
         <DialogTitle className="text-center">Connect Your Wallet</DialogTitle>
         <DialogDescription className="text-center">
-          Choose how to connect your Ergo wallet
+          Choose how to connect your wallet
         </DialogDescription>
       </DialogHeader>
 
       <div className="flex flex-col gap-3 mt-2">
-        {/* Nautilus option */}
+        {/* Nautilus option (Ergo — desktop only) */}
         {!isMobile && (
           <button
             onClick={isNautilusInstalled ? onSelectNautilus : () => window.open(NAUTILUS_INSTALL_URL, '_blank')}
@@ -302,13 +313,29 @@ function WalletSelection({
             <div className="flex-1 min-w-0">
               <div className="font-medium text-sm">Nautilus</div>
               <div className="text-xs text-muted-foreground">
-                {isNautilusInstalled ? 'Desktop browser extension' : 'Install browser extension'}
+                {isNautilusInstalled ? 'Ergo — desktop browser extension' : 'Install Ergo browser extension'}
               </div>
             </div>
           </button>
         )}
 
-        {/* ErgoPay option */}
+        {/* Ronin Wallet option */}
+        <button
+          onClick={isRoninInstalled ? onSelectRonin : () => window.open(RONIN_INSTALL_URL, '_blank')}
+          className="flex items-center gap-4 p-4 rounded-lg border border-border hover:border-primary/50 hover:bg-primary/5 transition-all duration-200 text-left"
+        >
+          <div className="flex-shrink-0 w-10 h-10 rounded-lg bg-indigo-500/10 flex items-center justify-center">
+            <Globe className="w-5 h-5 text-indigo-400" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-medium text-sm">Ronin Wallet</div>
+            <div className="text-xs text-muted-foreground">
+              {isRoninInstalled ? 'Ronin — browser extension' : 'Install Ronin Wallet'}
+            </div>
+          </div>
+        </button>
+
+        {/* ErgoPay option (Ergo — mobile) */}
         <button
           onClick={onSelectErgoPay}
           className="flex items-center gap-4 p-4 rounded-lg border border-border hover:border-primary/50 hover:bg-primary/5 transition-all duration-200 text-left"
@@ -319,7 +346,7 @@ function WalletSelection({
           <div className="flex-1 min-w-0">
             <div className="font-medium text-sm">ErgoPay</div>
             <div className="text-xs text-muted-foreground">
-              {isMobile ? 'Connect with Terminus or compatible wallet' : 'Scan QR code with mobile wallet'}
+              {isMobile ? 'Ergo — connect with Terminus or compatible wallet' : 'Ergo — scan QR code with mobile wallet'}
             </div>
           </div>
         </button>

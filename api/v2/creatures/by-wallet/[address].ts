@@ -1,12 +1,217 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { supabase } from '../../../_lib/supabase.js';
-import { getActiveSeasons, getLatestErgoBlock, getUtcMidnightToday, computeCreatureResponse } from '../../../_lib/helpers.js';
+import { getActiveSeasons, getLatestErgoBlock, getUtcMidnightToday, computeCreatureResponse, isValidAddress } from '../../../_lib/helpers.js';
 import { getCollectionLoaders, getLoaderBySlug } from '../../../_lib/collections/registry.js';
 import type { CollectionLoader } from '../../../_lib/collections/types.js';
 import { fetchAddressBalanceWithFallback } from '../../../../lib/ergo/server.js';
+import { verifyRoninNFTOwnership } from '../../../../lib/ronin/server.js';
 import { registerCreature } from '../../../_lib/register-creature.js';
 import { getGameConfig } from '../../../_lib/config.js';
 import { checkAndCompleteTreatment } from '../../../_lib/execute-treatment.js';
+
+// ---------------------------------------------------------------------------
+// Chain-specific creature discovery
+// ---------------------------------------------------------------------------
+
+/**
+ * Ergo: Explorer-based discovery + auto-registration of unregistered NFTs.
+ */
+async function discoverErgoCreatures(
+  address: string,
+  dbCollections: any[],
+  seasonByCollectionId: Map<string, any>,
+  hasAnySeason: boolean,
+): Promise<any[]> {
+  // Fetch ALL tokens in wallet from Explorer (single API call)
+  const balance = await fetchAddressBalanceWithFallback(address);
+  if (!balance) {
+    return [];
+  }
+
+  // Identify which wallet tokens belong to which collections (via loaders)
+  const walletTokens = balance.tokens.filter((t: any) => t.amount > 0);
+  const matchedTokens: Array<{
+    tokenId: string;
+    collectionId: string;
+    loader: CollectionLoader;
+    dbCollection: any;
+  }> = [];
+
+  for (const col of dbCollections) {
+    if (col.chain && col.chain !== 'ergo') continue; // skip non-Ergo collections
+    const loader = getLoaderBySlug(col.name);
+    if (!loader) continue;
+
+    for (const t of walletTokens) {
+      if (loader.isToken(t.tokenId)) {
+        matchedTokens.push({
+          tokenId: t.tokenId,
+          collectionId: col.id,
+          loader,
+          dbCollection: col,
+        });
+      }
+    }
+  }
+
+  const onChainTokenIds = matchedTokens.map(m => m.tokenId);
+
+  // If wallet holds no recognized NFTs, clear stale DB entries and return empty
+  if (onChainTokenIds.length === 0) {
+    await supabase
+      .from('creatures')
+      .update({ owner_address: null })
+      .eq('owner_address', address);
+    return [];
+  }
+
+  // Fetch DB creatures matching these token IDs
+  const { data: dbCreatures } = await supabase
+    .from('creatures')
+    .select('*')
+    .in('token_id', onChainTokenIds);
+
+  const dbByTokenId = new Map<string, any>(
+    (dbCreatures ?? []).map((c: any) => [c.token_id, c])
+  );
+
+  // Auto-register missing creatures (for any collection with an active season)
+  if (hasAnySeason) {
+    const missingTokens = matchedTokens.filter(m => !dbByTokenId.has(m.tokenId));
+
+    for (const missing of missingTokens) {
+      const season = seasonByCollectionId.get(missing.collectionId);
+      if (!season) continue;
+
+      const result = await registerCreature(
+        missing.tokenId,
+        address,
+        missing.collectionId,
+        missing.dbCollection.base_stat_template ?? {},
+        missing.dbCollection.trait_mapping ?? {},
+        missing.loader,
+      );
+      if (result.success && result.creatureId) {
+        const { data: newCreature } = await supabase
+          .from('creatures')
+          .select('*')
+          .eq('id', result.creatureId)
+          .single();
+        if (newCreature) {
+          dbByTokenId.set(missing.tokenId, newCreature);
+        }
+      }
+    }
+  }
+
+  // Update ownership for creatures with wrong/null owner_address (re-claim)
+  const ownedCreatures: any[] = [];
+  for (const tokenId of onChainTokenIds) {
+    const creature = dbByTokenId.get(tokenId);
+    if (creature) {
+      if (creature.owner_address !== address) {
+        await supabase
+          .from('creatures')
+          .update({ owner_address: address })
+          .eq('id', creature.id);
+        creature.owner_address = address;
+      }
+      ownedCreatures.push(creature);
+    }
+  }
+
+  // Clear stale ownership for Ergo creatures this wallet no longer holds
+  const ownedTokenIdSet = new Set(onChainTokenIds);
+  const { data: formerlyOwned } = await supabase
+    .from('creatures')
+    .select('id, token_id, collection_id')
+    .eq('owner_address', address);
+
+  // Only clear Ergo-collection creatures (don't touch Ronin creatures for an Ergo address)
+  const ergoCollectionIds = new Set(dbCollections.filter(c => !c.chain || c.chain === 'ergo').map(c => c.id));
+  const staleIds = (formerlyOwned ?? [])
+    .filter((c: any) => ergoCollectionIds.has(c.collection_id) && !ownedTokenIdSet.has(c.token_id))
+    .map((c: any) => c.id);
+
+  if (staleIds.length > 0) {
+    await supabase
+      .from('creatures')
+      .update({ owner_address: null })
+      .in('id', staleIds);
+  }
+
+  return ownedCreatures;
+}
+
+/**
+ * Ronin: DB-only lookup + per-creature on-chain ownership verification.
+ * No auto-registration — Ronin creatures must be explicitly registered via POST /creatures/register.
+ */
+async function discoverRoninCreatures(
+  address: string,
+  dbCollections: any[],
+  _seasonByCollectionId: Map<string, any>,
+): Promise<any[]> {
+  // Get Ronin collection IDs
+  const roninCollections = dbCollections.filter(c => c.chain === 'ronin');
+  if (roninCollections.length === 0) return [];
+
+  const roninCollectionIds = roninCollections.map(c => c.id);
+  const contractByCollectionId = new Map<string, string>(
+    roninCollections.filter(c => c.contract_address).map(c => [c.id, c.contract_address])
+  );
+
+  // Fetch all creatures owned by this address in Ronin collections
+  const { data: dbCreatures } = await supabase
+    .from('creatures')
+    .select('*')
+    .eq('owner_address', address)
+    .in('collection_id', roninCollectionIds);
+
+  if (!dbCreatures || dbCreatures.length === 0) return [];
+
+  // Verify on-chain ownership for each creature via ownerOf() RPC
+  // Sequential to avoid rate-limiting from the public Ronin RPC
+  const ownedCreatures: any[] = [];
+  const staleIds: string[] = [];
+
+  for (const creature of dbCreatures) {
+    const contractAddress = contractByCollectionId.get(creature.collection_id);
+    if (!contractAddress) {
+      ownedCreatures.push(creature);
+      continue;
+    }
+
+    try {
+      const ownership = await verifyRoninNFTOwnership(address, contractAddress, creature.token_id);
+      if (ownership.error) {
+        console.warn(`[by-wallet] Ronin ownerOf RPC error for ${creature.token_id}: ${ownership.error}`);
+        ownedCreatures.push(creature);
+      } else if (ownership.ownsToken) {
+        ownedCreatures.push(creature);
+      } else {
+        staleIds.push(creature.id);
+      }
+    } catch (err) {
+      console.warn(`[by-wallet] Ronin ownerOf check failed for ${creature.token_id}:`, err);
+      ownedCreatures.push(creature);
+    }
+  }
+
+  // Clear stale ownership for creatures no longer held
+  if (staleIds.length > 0) {
+    await supabase
+      .from('creatures')
+      .update({ owner_address: null })
+      .in('id', staleIds);
+  }
+
+  return ownedCreatures;
+}
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -14,15 +219,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const address = req.query.address as string;
+  const chain = (req.query.chain as string) || 'ergo';
+
   if (!address) {
     return res.status(400).json({ error: 'Wallet address is required' });
+  }
+
+  if (chain !== 'ergo' && chain !== 'ronin') {
+    return res.status(400).json({ error: 'chain must be "ergo" or "ronin"' });
+  }
+
+  if (!isValidAddress(address, chain)) {
+    return res.status(400).json({ error: `Invalid ${chain} wallet address` });
   }
 
   try {
     // 1. Fetch active seasons (one per collection) and all collections from DB
     const [seasons, { data: dbCollections }] = await Promise.all([
       getActiveSeasons(),
-      supabase.from('collections').select('id, name, base_stat_template, trait_mapping'),
+      supabase.from('collections').select('id, name, base_stat_template, trait_mapping, chain, contract_address'),
     ]);
 
     // Build lookup: collectionId → season
@@ -33,129 +248,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const hasAnySeason = seasons.length > 0;
 
-    // 2. Fetch ALL tokens in wallet from Explorer (single API call)
-    const balance = await fetchAddressBalanceWithFallback(address);
-    if (!balance) {
-      return res.status(200).json([]);
-    }
+    // --- Chain-specific creature discovery ---
+    let ownedCreatures: any[];
 
-    // 3. Identify which wallet tokens belong to which collections (via loaders)
-    const walletTokens = balance.tokens.filter(t => t.amount > 0);
-    const matchedTokens: Array<{
-      tokenId: string;
-      collectionId: string;
-      loader: CollectionLoader;
-      dbCollection: any;
-    }> = [];
-
-    for (const col of (dbCollections ?? [])) {
-      const loader = getLoaderBySlug(col.name);
-      if (!loader) continue;
-
-      for (const t of walletTokens) {
-        if (loader.isToken(t.tokenId)) {
-          matchedTokens.push({
-            tokenId: t.tokenId,
-            collectionId: col.id,
-            loader,
-            dbCollection: col,
-          });
-        }
-      }
-    }
-
-    const onChainTokenIds = matchedTokens.map(m => m.tokenId);
-
-    // 4. If wallet holds no recognized NFTs, clear stale DB entries and return empty
-    if (onChainTokenIds.length === 0) {
-      await supabase
-        .from('creatures')
-        .update({ owner_address: null })
-        .eq('owner_address', address);
-      return res.status(200).json([]);
-    }
-
-    // 5. Fetch DB creatures matching these token IDs (regardless of owner_address)
-    const { data: dbCreatures } = await supabase
-      .from('creatures')
-      .select('*')
-      .in('token_id', onChainTokenIds);
-
-    const dbByTokenId = new Map<string, any>(
-      (dbCreatures ?? []).map((c: any) => [c.token_id, c])
-    );
-
-    // 6. Auto-register missing creatures (for any collection with an active season)
-    if (hasAnySeason) {
-      const missingTokens = matchedTokens.filter(m => !dbByTokenId.has(m.tokenId));
-
-      for (const missing of missingTokens) {
-        // Only auto-register if the collection has an active season
-        const season = seasonByCollectionId.get(missing.collectionId);
-        if (!season) continue;
-
-        const result = await registerCreature(
-          missing.tokenId,
-          address,
-          missing.collectionId,
-          missing.dbCollection.base_stat_template ?? {},
-          missing.dbCollection.trait_mapping ?? {},
-          missing.loader,
-        );
-        if (result.success && result.creatureId) {
-          const { data: newCreature } = await supabase
-            .from('creatures')
-            .select('*')
-            .eq('id', result.creatureId)
-            .single();
-          if (newCreature) {
-            dbByTokenId.set(missing.tokenId, newCreature);
-          }
-        }
-      }
-    }
-
-    // 7. Update ownership for creatures with wrong/null owner_address (re-claim)
-    const ownedCreatures: any[] = [];
-    for (const tokenId of onChainTokenIds) {
-      const creature = dbByTokenId.get(tokenId);
-      if (creature) {
-        if (creature.owner_address !== address) {
-          await supabase
-            .from('creatures')
-            .update({ owner_address: address })
-            .eq('id', creature.id);
-          creature.owner_address = address;
-        }
-        ownedCreatures.push(creature);
-      }
-    }
-
-    // 8. Clear stale ownership for creatures this wallet used to own but no longer holds
-    const ownedTokenIdSet = new Set(onChainTokenIds);
-    const { data: formerlyOwned } = await supabase
-      .from('creatures')
-      .select('id, token_id')
-      .eq('owner_address', address);
-
-    const staleIds = (formerlyOwned ?? [])
-      .filter((c: any) => !ownedTokenIdSet.has(c.token_id))
-      .map((c: any) => c.id);
-
-    if (staleIds.length > 0) {
-      await supabase
-        .from('creatures')
-        .update({ owner_address: null })
-        .in('id', staleIds);
+    if (chain === 'ronin') {
+      // Ronin: DB-only lookup — no Explorer equivalent.
+      // Creatures must be explicitly registered via POST /creatures/register.
+      ownedCreatures = await discoverRoninCreatures(address, dbCollections ?? [], seasonByCollectionId);
+    } else {
+      // Ergo: Explorer-based discovery + auto-registration
+      ownedCreatures = await discoverErgoCreatures(address, dbCollections ?? [], seasonByCollectionId, hasAnySeason);
     }
 
     if (ownedCreatures.length === 0) {
       return res.status(200).json([]);
     }
 
-    // 9. Get current block height for boost expiry filtering
+    // 9. Get current block height for boost expiry filtering (Ergo-specific)
     let currentBlockHeight = 0;
-    if (hasAnySeason) {
+    if (hasAnySeason && chain === 'ergo') {
       const { height } = await getLatestErgoBlock();
       currentBlockHeight = height;
     }

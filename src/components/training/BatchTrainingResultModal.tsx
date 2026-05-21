@@ -8,8 +8,7 @@ import {
 import { Button } from '@/components/ui/button';
 import type { BatchTrainResponse, CreatureWithStats, TrainResponse, StatType } from '@/types/game';
 import { cn } from '@/lib/utils';
-
-const EXPLORER_TX_URL = 'https://ergexplorer.com/transactions#';
+import { getExplorerTxUrl } from '@/lib/explorer';
 
 const statLabels: Record<StatType, string> = {
   speed: 'SPD',
@@ -78,11 +77,13 @@ export function BatchTrainingResultModal({
                   : ''}
             </span>
             <a
-              href={`${EXPLORER_TX_URL}${txId}`}
+              href={getExplorerTxUrl(txId)}
               target="_blank"
               rel="noopener noreferrer"
-              className="ml-auto text-primary hover:text-primary/80"
+              className="ml-auto flex items-center gap-1 text-primary hover:text-primary/80"
+              title={txId}
             >
+              <span className="font-mono">{txId.slice(0, 6)}…{txId.slice(-4)}</span>
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>

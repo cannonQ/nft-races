@@ -17,16 +17,26 @@ import { PaymentSelector } from '@/components/ui/PaymentSelector';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
+/** Convert wei string to RON display (e.g. "50000000000000000" → "0.05") */
+function weiToRon(wei: string): string {
+  const w = BigInt(wei);
+  const whole = w / BigInt(10 ** 18);
+  const frac = w % BigInt(10 ** 18);
+  const fracStr = frac.toString().padStart(18, '0').replace(/0+$/, '');
+  return fracStr ? `${whole}.${fracStr}` : whole.toString();
+}
+
 interface RaceEntryModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   race: Race | null;
   onConfirm: (creatureIds: string[], paymentCurrency?: PaymentCurrency) => void;
   requireFees?: boolean;
-  walletType?: 'nautilus' | 'ergopay' | null;
+  walletType?: 'nautilus' | 'ergopay' | 'ronin' | null;
   /** When true, show spinner on button and prevent close (TX is being signed) */
   submitting?: boolean;
   feeToken?: FeeToken | null;
+  roninRaceEntryFeeWei?: string;
 }
 
 const typeColors: Record<RaceType, string> = {
@@ -42,7 +52,7 @@ function roundFee(value: number): string {
   return (Math.round(value * 1e8) / 1e8).toString();
 }
 
-export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFees, walletType, submitting, feeToken }: RaceEntryModalProps) {
+export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFees, walletType, submitting, feeToken, roninRaceEntryFeeWei }: RaceEntryModalProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [paymentCurrency, setPaymentCurrency] = useState<PaymentCurrency>('erg');
 
@@ -50,12 +60,18 @@ export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFee
   useEffect(() => {
     if (open) {
       setSelected(new Set());
-      setPaymentCurrency(feeToken ? 'token' : 'erg');
+      if (walletType === 'ronin') {
+        setPaymentCurrency('ron');
+      } else {
+        setPaymentCurrency(feeToken ? 'token' : 'erg');
+      }
     }
   }, [open, race?.id, feeToken, walletType]);
 
-  const { address } = useWallet();
-  const { data: creatures, loading } = useCreaturesByWallet(address);
+  const ronFeePerEntry = roninRaceEntryFeeWei ? weiToRon(roninRaceEntryFeeWei) : '0.05';
+
+  const { address, chain } = useWallet();
+  const { data: creatures, loading } = useCreaturesByWallet(address, chain);
   // Fetch which of my creatures are already entered in this race
   const { data: enteredCreatureIds } = useRaceEntries(
     open ? race?.id : null,
@@ -135,8 +151,10 @@ export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFee
   const entryFeeToken = race.entryFeeToken ?? feeToken?.default_race_entry_fee ?? null;
   const totalFeeToken = entryFeeToken ? entryFeeToken * selected.size : null;
   const showTokenOption = requireFees && feeToken && entryFeeToken && (walletType === 'nautilus' || walletType === 'ergopay');
+  const isRonin = walletType === 'ronin';
   const unit = requireFees
-    ? paymentCurrency === 'token' && feeToken ? feeToken.name : 'ERG'
+    ? isRonin ? 'RON'
+    : paymentCurrency === 'token' && feeToken ? feeToken.name : 'ERG'
     : 'credits';
 
   return (
@@ -155,7 +173,19 @@ export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFee
         <div className="py-4">
           {/* Race Info + Payment Selector */}
           <div className="space-y-2 mb-4">
-            {showTokenOption ? (
+            {isRonin ? (
+              <div className="cyber-card rounded-lg p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Entry Fee</span>
+                  <span className="font-mono text-primary font-semibold">
+                    {selected.size > 1
+                      ? `${ronFeePerEntry} x ${selected.size} = ${roundFee(parseFloat(ronFeePerEntry) * selected.size)} RON`
+                      : `${ronFeePerEntry} RON`
+                    }
+                  </span>
+                </div>
+              </div>
+            ) : showTokenOption ? (
               <>
                 <PaymentSelector
                   feeToken={feeToken!}
@@ -322,9 +352,11 @@ export function RaceEntryModal({ open, onOpenChange, race, onConfirm, requireFee
                   : `Confirm Entry`
                 }
                 {selected.size > 0 && (
-                  paymentCurrency === 'token' && feeToken && totalFeeToken
-                    ? ` (${totalFeeToken} ${feeToken.name})`
-                    : ` (${roundFee(totalFee)} ${unit})`
+                  isRonin
+                    ? ` (${roundFee(parseFloat(ronFeePerEntry) * selected.size)} RON)`
+                    : paymentCurrency === 'token' && feeToken && totalFeeToken
+                      ? ` (${totalFeeToken} ${feeToken.name})`
+                      : ` (${roundFee(totalFee)} ${unit})`
                 )}
               </>
             )}

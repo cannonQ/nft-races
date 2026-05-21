@@ -1,9 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { executeRaceEntry, ActionError } from '../../../_lib/execute-action.js';
-import { REQUIRE_FEES, TREASURY_ADDRESS } from '../../../_lib/constants.js';
+import { REQUIRE_FEES, TREASURY_ADDRESS, RONIN_TREASURY_ADDRESS, RONIN_RACE_ENTRY_FEE_WEI } from '../../../_lib/constants.js';
 import { supabase } from '../../../_lib/supabase.js';
-import { isValidUUID, isValidErgoAddr } from '../../../_lib/helpers.js';
-import { isTxIdUsed, verifyTxOnChain, verifyTokenTxOnChain } from '../../../_lib/verify-tx.js';
+import { isValidUUID, isValidAddress } from '../../../_lib/helpers.js';
+import { isTxIdUsed, verifyTxOnChain, verifyTokenTxOnChain, verifyRoninTxOnChain } from '../../../_lib/verify-tx.js';
 import { checkRateLimit, getClientIp } from '../../../_lib/rate-limit.js';
 import { getGameConfig } from '../../../_lib/config.js';
 
@@ -24,18 +24,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'raceId, creatureIds (array), and walletAddress are required' });
   }
 
-  if (!isValidUUID(raceId) || !isValidErgoAddr(walletAddress) || !creatureIds.every(isValidUUID)) {
+  if (!isValidUUID(raceId) || !creatureIds.every(isValidUUID)) {
     return res.status(400).json({ error: 'Invalid parameter format' });
   }
 
   // Fee gate + TX verification
   let feeToken: any = null;
   let entryFeeToken: number | null = null;
+  let chain: 'ergo' | 'ronin' = 'ergo';
 
   if (REQUIRE_FEES) {
     const { data: race } = await supabase
       .from('season_races')
-      .select('entry_fee_nanoerg, entry_fee_token, seasons!inner(collection_id)')
+      .select('entry_fee_nanoerg, entry_fee_token, seasons!inner(collection_id, collections!inner(chain))')
       .eq('id', raceId)
       .single();
 
@@ -43,8 +44,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const totalRequired = perEntry * creatureIds.length;
     entryFeeToken = race?.entry_fee_token ?? null;
 
-    // Look up collection fee token config
+    // Determine chain from collection
     const collectionId = (race?.seasons as any)?.collection_id;
+    chain = (race?.seasons as any)?.collections?.chain === 'ronin' ? 'ronin' : 'ergo';
+
+    if (!isValidAddress(walletAddress, chain)) {
+      return res.status(400).json({ error: 'Invalid wallet address format' });
+    }
+
+    // Look up collection fee token config
     if (collectionId) {
       const mergedConfig = await getGameConfig(collectionId);
       feeToken = mergedConfig?.fee_token ?? null;
@@ -77,7 +85,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (await isTxIdUsed(txId)) {
       return res.status(409).json({ error: 'This transaction has already been used' });
     }
-    if (TREASURY_ADDRESS) {
+
+    if (paymentCurrency === 'ron') {
+      // RON payment — verify via Ronin RPC
+      const totalWei = BigInt(RONIN_RACE_ENTRY_FEE_WEI) * BigInt(creatureIds.length);
+      const v = await verifyRoninTxOnChain(txId, RONIN_TREASURY_ADDRESS, totalWei.toString());
+      if (!v.valid) {
+        return res.status(400).json({ error: v.reason });
+      }
+    } else if (TREASURY_ADDRESS) {
       if (paymentCurrency === 'token' && feeToken && entryFeeToken) {
         const totalTokens = BigInt(entryFeeToken) * BigInt(10 ** feeToken.decimals) * BigInt(creatureIds.length);
         const v = await verifyTokenTxOnChain(txId, TREASURY_ADDRESS, feeToken.token_id, totalTokens);
@@ -90,6 +106,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: v.reason });
         }
       }
+    }
+  } else {
+    // No fees required — still validate address format
+    if (!isValidAddress(walletAddress)) {
+      return res.status(400).json({ error: 'Invalid wallet address format' });
     }
   }
 
@@ -104,9 +125,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         creatureId,
         walletAddress,
         txId,
-        paymentCurrency: paymentCurrency === 'token' ? 'token' : 'erg',
+        paymentCurrency: paymentCurrency === 'token' ? 'token' : paymentCurrency === 'ron' ? 'ron' : 'erg',
         feeTokenId: paymentCurrency === 'token' && feeToken ? feeToken.token_id : undefined,
         feeTokenAmount: paymentCurrency === 'token' && entryFeeToken ? entryFeeToken : undefined,
+        chain,
       });
       results.push({ creatureId, entryId: result.entryId });
     } catch (err) {

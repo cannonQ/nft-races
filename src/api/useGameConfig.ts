@@ -43,6 +43,11 @@ export interface GameConfig {
   babel?: import('@/types/game').BabelConfig;
   // Per-collection rarity class mapping
   class_rarities?: Record<string, string[]>;
+  // Ronin fee config
+  roninTreasuryAddress?: string;
+  roninTrainingFeeWei?: string;
+  roninRaceEntryFeeWei?: string;
+  roninTreatmentFeesWei?: Record<string, string> | null;
 }
 
 /**

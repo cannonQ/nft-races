@@ -14,8 +14,9 @@ import {
   STAT_KEYS,
 } from '../../lib/training-engine.js';
 import { verifyNFTOwnership } from '../../lib/ergo/server.js';
+import { verifyRoninNFTOwnership } from '../../lib/ronin/server.js';
 import { recordLedgerEntry } from './credit-ledger.js';
-import { TRAINING_FEE_NANOERG, REQUIRE_FEES, getClassRaritiesFromConfig } from './constants.js';
+import { TRAINING_FEE_NANOERG, REQUIRE_FEES, getClassRaritiesFromConfig, RONIN_TRAINING_FEE_WEI, RONIN_RACE_ENTRY_FEE_WEI } from './constants.js';
 import type { RarityClass } from './constants.js';
 import { getUtcMidnightToday } from './helpers.js';
 
@@ -30,9 +31,10 @@ export interface ExecuteTrainingParams {
   boostRewardIds?: string[];
   recoveryRewardIds?: string[];
   txId?: string;
-  paymentCurrency?: 'erg' | 'token';
+  paymentCurrency?: 'erg' | 'token' | 'ron';
   feeTokenId?: string;
   feeTokenAmount?: number;
+  chain?: 'ergo' | 'ronin';
 }
 
 export interface ExecuteTrainingResult {
@@ -55,9 +57,10 @@ export interface ExecuteRaceEntryParams {
   creatureId: string;
   walletAddress: string;
   txId?: string;
-  paymentCurrency?: 'erg' | 'token';
+  paymentCurrency?: 'erg' | 'token' | 'ron';
   feeTokenId?: string;
   feeTokenAmount?: number;
+  chain?: 'ergo' | 'ronin';
 }
 
 export interface ExecuteRaceEntryResult {
@@ -89,7 +92,8 @@ const OWNERSHIP_STALENESS_HOURS = 24;
 async function verifyCreatureOwnership(
   creatureId: string,
   walletAddress: string,
-  selectFields: string = 'id, owner_address, token_id, collection_id, ownership_verified_at'
+  selectFields: string = 'id, owner_address, token_id, collection_id, ownership_verified_at',
+  chain: 'ergo' | 'ronin' = 'ergo',
 ): Promise<CreatureRow> {
   const { data: creature, error: creatureErr } = await supabase
     .from('creatures')
@@ -101,35 +105,67 @@ async function verifyCreatureOwnership(
     throw new ActionError(400, 'Creature not found');
   }
 
-  const ownership = await verifyNFTOwnership(walletAddress, creature.token_id);
-  if (!ownership.ownsToken) {
-    // Explorer API was unreachable — trust the DB owner_address with staleness check (B1-3)
-    if (ownership.apiUnavailable) {
-      if (creature.owner_address === walletAddress) {
-        const verifiedAt = creature.ownership_verified_at ? new Date(creature.ownership_verified_at) : null;
-        const staleMs = OWNERSHIP_STALENESS_HOURS * 60 * 60 * 1000;
-        if (!verifiedAt || (Date.now() - verifiedAt.getTime()) > staleMs) {
-          throw new ActionError(503, 'Ownership verification is temporarily unavailable and cached verification has expired. Please try again later.');
-        }
-        console.warn(`Explorer API unavailable — trusting cached verification (${Math.round((Date.now() - verifiedAt.getTime()) / 3600000)}h old) for creature ${creatureId}`);
-      } else {
+  if (chain === 'ronin') {
+    // Ronin: verify via ownerOf() RPC
+    const { data: col } = await supabase
+      .from('collections')
+      .select('contract_address')
+      .eq('id', creature.collection_id)
+      .single();
+
+    if (!col?.contract_address) {
+      throw new ActionError(500, 'Collection missing contract address');
+    }
+
+    const ownership = await verifyRoninNFTOwnership(walletAddress, col.contract_address, creature.token_id);
+    if (ownership.error) {
+      // RPC error — trust DB ownership (same soft-fail as Ergo Explorer unavailable)
+      if (creature.owner_address !== walletAddress) {
         throw new ActionError(503, 'Ownership verification temporarily unavailable. Please try again.');
       }
-    } else {
-      // Confirmed not owner — clear stale DB record
+      console.warn(`Ronin RPC unavailable — trusting DB ownership for creature ${creatureId}`);
+    } else if (!ownership.ownsToken) {
       if (creature.owner_address === walletAddress) {
         await supabase.from('creatures').update({ owner_address: null, ownership_verified_at: null }).eq('id', creatureId);
       }
       throw new ActionError(403, 'You no longer own this NFT on-chain');
+    } else {
+      // Verified — update timestamp
+      await supabase.from('creatures').update({
+        owner_address: walletAddress,
+        ownership_verified_at: new Date().toISOString(),
+      }).eq('id', creatureId);
     }
-  }
+  } else {
+    // Ergo: verify via Explorer API
+    const ownership = await verifyNFTOwnership(walletAddress, creature.token_id);
+    if (!ownership.ownsToken) {
+      if (ownership.apiUnavailable) {
+        if (creature.owner_address === walletAddress) {
+          const verifiedAt = creature.ownership_verified_at ? new Date(creature.ownership_verified_at) : null;
+          const staleMs = OWNERSHIP_STALENESS_HOURS * 60 * 60 * 1000;
+          if (!verifiedAt || (Date.now() - verifiedAt.getTime()) > staleMs) {
+            throw new ActionError(503, 'Ownership verification is temporarily unavailable and cached verification has expired. Please try again later.');
+          }
+          console.warn(`Explorer API unavailable — trusting cached verification (${Math.round((Date.now() - verifiedAt.getTime()) / 3600000)}h old) for creature ${creatureId}`);
+        } else {
+          throw new ActionError(503, 'Ownership verification temporarily unavailable. Please try again.');
+        }
+      } else {
+        if (creature.owner_address === walletAddress) {
+          await supabase.from('creatures').update({ owner_address: null, ownership_verified_at: null }).eq('id', creatureId);
+        }
+        throw new ActionError(403, 'You no longer own this NFT on-chain');
+      }
+    }
 
-  // On-chain verification succeeded — update owner + timestamp (B1-3)
-  if (creature.owner_address !== walletAddress || ownership.ownsToken) {
-    await supabase.from('creatures').update({
-      owner_address: walletAddress,
-      ownership_verified_at: new Date().toISOString(),
-    }).eq('id', creatureId);
+    // On-chain verification succeeded — update owner + timestamp
+    if (creature.owner_address !== walletAddress || ownership.ownsToken) {
+      await supabase.from('creatures').update({
+        owner_address: walletAddress,
+        ownership_verified_at: new Date().toISOString(),
+      }).eq('id', creatureId);
+    }
   }
 
   return creature;
@@ -153,10 +189,10 @@ export class ActionError extends Error {
 // ============================================
 
 export async function executeTraining(params: ExecuteTrainingParams): Promise<ExecuteTrainingResult> {
-  const { creatureId, activity, walletAddress, boostRewardIds, recoveryRewardIds, txId, paymentCurrency, feeTokenId, feeTokenAmount } = params;
+  const { creatureId, activity, walletAddress, boostRewardIds, recoveryRewardIds, txId, paymentCurrency, feeTokenId, feeTokenAmount, chain } = params;
 
   // 1. Verify creature + ownership
-  const creature = await verifyCreatureOwnership(creatureId, walletAddress);
+  const creature = await verifyCreatureOwnership(creatureId, walletAddress, undefined, chain);
 
   // 2. Get active season
   const season = await getActiveSeason(creature.collection_id);
@@ -327,15 +363,15 @@ export async function executeTraining(params: ExecuteTrainingParams): Promise<Ex
   await recordLedgerEntry({
     ownerAddress: walletAddress,
     txType: 'training_fee',
-    amountNanoerg: -TRAINING_FEE_NANOERG,
+    amountNanoerg: paymentCurrency === 'ron' ? 0 : -TRAINING_FEE_NANOERG,
     creatureId,
     seasonId: season.id,
     trainingLogId: logRow.id,
-    memo: `Training: ${activity}`,
+    memo: paymentCurrency === 'ron' ? `Training: ${activity} (${RONIN_TRAINING_FEE_WEI} wei RON)` : `Training: ${activity}`,
     txId,
     shadow: !txId,
-    feeTokenId: paymentCurrency === 'token' ? feeTokenId : undefined,
-    feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : undefined,
+    feeTokenId: paymentCurrency === 'token' ? feeTokenId : paymentCurrency === 'ron' ? 'RON' : undefined,
+    feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : paymentCurrency === 'ron' ? Number(RONIN_TRAINING_FEE_WEI) : undefined,
   });
 
   // 11. Update creature_stats
@@ -404,13 +440,14 @@ export async function executeTraining(params: ExecuteTrainingParams): Promise<Ex
 // ============================================
 
 export async function executeRaceEntry(params: ExecuteRaceEntryParams): Promise<ExecuteRaceEntryResult> {
-  const { raceId, creatureId, walletAddress, txId, paymentCurrency, feeTokenId, feeTokenAmount } = params;
+  const { raceId, creatureId, walletAddress, txId, paymentCurrency, feeTokenId, feeTokenAmount, chain } = params;
 
   // 1. Verify creature + ownership
   const creature = await verifyCreatureOwnership(
     creatureId,
     walletAddress,
-    'id, token_id, owner_address, base_stats, collection_id, ownership_verified_at'
+    'id, token_id, owner_address, base_stats, collection_id, ownership_verified_at',
+    chain,
   );
 
   // 2. Verify race exists and is open
@@ -535,20 +572,20 @@ export async function executeRaceEntry(params: ExecuteRaceEntryParams): Promise<
 
   // 8. Record ledger entry (must await — serverless kills process after response)
   const entryFeeNanoerg = race.entry_fee_nanoerg ?? 0;
-  if (entryFeeNanoerg > 0) {
+  if (entryFeeNanoerg > 0 || paymentCurrency === 'ron') {
     await recordLedgerEntry({
       ownerAddress: walletAddress,
       txType: 'race_entry_fee',
-      amountNanoerg: -entryFeeNanoerg,
+      amountNanoerg: paymentCurrency === 'ron' ? 0 : -entryFeeNanoerg,
       creatureId,
       raceId,
       seasonId: race.season_id,
       raceEntryId: entry.id,
-      memo: `Race entry: ${race.name}`,
+      memo: paymentCurrency === 'ron' ? `Race entry: ${race.name} (${RONIN_RACE_ENTRY_FEE_WEI} wei RON)` : `Race entry: ${race.name}`,
       txId,
       shadow: !txId,
-      feeTokenId: paymentCurrency === 'token' ? feeTokenId : undefined,
-      feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : undefined,
+      feeTokenId: paymentCurrency === 'token' ? feeTokenId : paymentCurrency === 'ron' ? 'RON' : undefined,
+      feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : paymentCurrency === 'ron' ? Number(RONIN_RACE_ENTRY_FEE_WEI) : undefined,
     });
   }
 

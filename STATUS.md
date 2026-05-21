@@ -1,13 +1,13 @@
 # CyberPets Racing — Build Status & Roadmap
 
-**Date:** 2026-02-23
+**Date:** 2026-03-07
 **Phase:** 1 (DB + API — Beta Season)
 
 ---
 
 ## Current State
 
-Full game loop is operational: wallet connect → auto-discover NFTs → train → enter races → view results. **Multi-collection support live** — CyberPets and Aneta Angels (4406 tokens) both playable with independent seasons, leaderboards, and stat systems. All 27 API endpoints built, all frontend hooks wired, admin page for race management. Races auto-resolve when their deadline passes (lazy resolution on page load). **Rarity class races** — Rookie/Contender/Champion classes restrict entry by creature rarity with reduced league points and recovery rewards. **Batch race entry** — N creatures entered in one TX with one wallet signature and one miner fee (Nautilus + ErgoPay + alpha). **Batch training** — Train up to 20 creatures in a single TX with per-creature activity overrides, auto-applied boosts/recovery packs, and grid matrix UI. Same N-output TX structure as batch race entry. Nautilus ERG + CYPX verified on mainnet. ErgoPay verified on live preview branch. **Dual-currency token fees** — Collections can define a fee token (e.g. CYPX) alongside ERG. Players choose payment currency via PaymentSelector toggle. Token payments use Babel boxes (EIP-0031) for zero-ERG UX — miner fee covered by pre-funded Babel boxes. Full Nautilus + ErgoPay support (both verified on mainnet). Health endpoint monitors Babel box liquidity. **Security audit complete** — 37-finding audit across security, code quality, and UX. All critical/high/medium fixes applied: TX dedup, timing-safe auth, rate limiting, input validation, security headers, ownership staleness checks, race capacity triggers, atomic leaderboard upserts, parallel race resolution, and responsive podium layout. **Season payout views** — Admin can expand past seasons to see full payout breakdown by pool (wins/places/shows) and per-creature. Dashboard shows user's confirmed season earnings. Leaderboard earnings accurately separate real payments from free-play shadow entries. **Public Seasons page** — browsable archive of active and completed seasons with collection filters, expandable leaderboards, and real ERG earnings. FAQ page explains all game mechanics. **Mobile UX overhaul** — All modals scrollable on small phones (max-h-[85vh]), responsive padding/text sizing, stat rows wrap gracefully instead of clipping. Header uses 65/35 banner/wallet split on mobile. Batch training hidden on mobile (unsupported). **Race status filter** — Filter pills (All/Open/Completed) on Races page with URL search params (`?view=completed`) for shareable links. Completed races sorted by entry deadline (most recent first). Currently in multi-user alpha testing.
+Full game loop is operational: wallet connect → auto-discover NFTs → train → enter races → view results. **Multi-collection support live** — CyberPets and Aneta Angels (4406 tokens) both playable with independent seasons, leaderboards, and stat systems. All 27 API endpoints built, all frontend hooks wired, admin page for race management. Races auto-resolve when their deadline passes (lazy resolution on page load). **Rarity class races** — Rookie/Contender/Champion classes restrict entry by creature rarity with reduced league points and recovery rewards. **Batch race entry** — N creatures entered in one TX with one wallet signature and one miner fee (Nautilus + ErgoPay + alpha). **Batch training** — Train up to 20 creatures in a single TX with per-creature activity overrides, auto-applied boosts/recovery packs, and grid matrix UI. Same N-output TX structure as batch race entry. Nautilus ERG + CYPX verified on mainnet. ErgoPay verified on live preview branch. **Dual-currency token fees** — Collections can define a fee token (e.g. CYPX) alongside ERG. Players choose payment currency via PaymentSelector toggle. Token payments use Babel boxes (EIP-0031) for zero-ERG UX — miner fee covered by pre-funded Babel boxes. Full Nautilus + ErgoPay support (both verified on mainnet). Health endpoint monitors Babel box liquidity. **Security audit complete** — 37-finding audit across security, code quality, and UX. All critical/high/medium fixes applied: TX dedup, timing-safe auth, rate limiting, input validation, security headers, ownership staleness checks, race capacity triggers, atomic leaderboard upserts, parallel race resolution, and responsive podium layout. **Season payout views** — Admin can expand past seasons to see full payout breakdown by pool (wins/places/shows) and per-creature. Dashboard shows user's confirmed season earnings. Leaderboard earnings accurately separate real payments from free-play shadow entries. **Public Seasons page** — browsable archive of active and completed seasons with collection filters, expandable leaderboards, and real ERG earnings. FAQ page explains all game mechanics. **Mobile UX overhaul** — All modals scrollable on small phones (max-h-[85vh]), responsive padding/text sizing, stat rows wrap gracefully instead of clipping. Header uses 65/35 banner/wallet split on mobile. Batch training hidden on mobile (unsupported). **Race status filter** — Filter pills (All/Open/Completed) on Races page with URL search params (`?view=completed`) for shareable links. Completed races sorted by entry deadline (most recent first). **Ronin Wallet Integration — FULLY DONE** — CyberCitizens (ERC-721) playable on Ronin chain. Ronin Wallet browser extension connect, auto-discovery via `balanceOf`+`tokenOfOwnerByIndex`, RON native fee payments for training (0.01 RON), race entry (0.05 RON), and treatment (0.02/0.05/0.10 RON). TX memos encoded as UTF-8 in `data` field with CC# and activity/race names. Wallet Ledger shows RON entries with Ronin Explorer links. Batch training and batch race entry both Ronin-compatible. Chain-aware address validation (`isValidAddress(addr, chain)`) across all endpoints. Currently in multi-user alpha testing.
 
 ### What Works
 - Nautilus wallet connect/disconnect with auto-reconnect
@@ -64,8 +64,8 @@ Full game loop is operational: wallet connect → auto-discover NFTs → train �
 | Frontend | Vite + React SPA | All pages + admin page |
 | Backend | Vercel Serverless Functions (`api/`) | All 16 endpoints + admin |
 | Database | Supabase (PostgreSQL) | Schema live, Season 1 created |
-| Blockchain | Ergo (Explorer API for ownership verification) | Integrated — single-call balance fetch |
-| Wallet | Nautilus (EIP-12) + ErgoPay (EIP-20) | Desktop + mobile wallet connect |
+| Blockchain | Ergo (Explorer API) + Ronin (EVM JSON-RPC) | Integrated — Ergo single-call balance fetch, Ronin ownerOf() + eth_getTransactionReceipt |
+| Wallet | Nautilus (EIP-12) + ErgoPay (EIP-20) + Ronin Wallet (EVM) | Desktop + mobile wallet connect |
 | Payments | Nautilus `sign_tx()` + ErgoPay reduced TX (registers) | Training + race fees live (both wallets verified on mainnet) |
 | Auth | On-chain NFT ownership via Explorer API | TX signature for payments; native UTXO auth in Phase 2 |
 | Verification | ergo-lib-wasm-nodejs (server-side) | Available for future signing needs |
@@ -506,6 +506,71 @@ HTTP hop is negligible vs 2-min block confirmation. Endpoints:
 | 8 | Deploy to Ergo testnet, run parallel with DB version | 1-2 weeks testing |
 | 9 | Deploy to mainnet — DB becomes read-only indexer | Production launch |
 | 10 | Open-source frontend + TX builder + Plasma service | Post-launch |
+
+---
+
+## Ronin Wallet Integration — Full EVM Chain Support (2026-03-07)
+
+### Overview
+Full Ronin chain (EVM) integration enabling CyberCitizens (ERC-721) to be played alongside Ergo-based collections. Ronin Wallet browser extension support with RON native fee payments across all game flows.
+
+### Server-Side
+- **CyberCitizens loader** (`api/_lib/collections/cybercitizens-ronin.ts`) — ERC-721 metadata resolution, collection registry entry
+- **Ownership verification** — `verifyRoninNFTOwnership()` in `lib/ronin/server.ts` via `ownerOf()` RPC call. Soft-fail: trusts cached DB ownership when RPC unavailable
+- **TX verification** — `verifyRoninTxOnChain()` in `api/_lib/verify-tx.ts` via `eth_getTransactionReceipt` + `getTransaction`. Checks receipt status, `to` address, and `value`. Soft-allows if RPC unreachable (dedup via `isTxIdUsed()` is hard guard)
+- **Chain-aware validation** — `isValidAddress(addr, chain)` replaces `isValidErgoAddr()` in all endpoints: `train.ts`, `train-batch.ts`, `enter-batch.ts`, `treatment/start.ts`
+- **DB schema** — `collections.chain` column (`'ergo'|'ronin'`), `collections.contract_address` for EVM contract references
+- **Config** — `game_config_overrides.ronin_fees` stores treasury address, training/race/treatment fee amounts in wei
+
+### Frontend
+- **Wallet connection** — `src/lib/ronin/client.ts`: Ronin Wallet provider detection, `eth_requestAccounts`, `personal_sign`
+- **Auto-discovery** — `src/lib/ronin/discovery.ts`: `balanceOf` + `tokenOfOwnerByIndex` enumeration, auto-registers missing tokens to DB
+- **RON fee TX** — `src/lib/ronin/transactions.ts`: `buildAndSubmitRoninFeeTx()` with optional `memo` param (UTF-8 encoded as hex in `data` field)
+- **WalletContext** — `buildAndSubmitRoninFee(amount, treasury, memo?)`, `walletType === 'ronin'`, `chain` state, `canSubmitTx` includes ronin
+- **TX memos** — Include CC# and activity/race name (e.g. `"CyberPets Racing: Training - CC #8403 - Gate Work"`). Stored on-chain in `data` field and in `credit_ledger.memo` for display on Wallet Ledger page
+
+### Fees (RON native transfers)
+| Action | Fee (RON) | Fee (wei) |
+|--------|-----------|-----------|
+| Training | 0.01 | 10000000000000000 |
+| Race Entry | 0.05 | 50000000000000000 |
+| Stim Pack | 0.02 | 20000000000000000 |
+| Cryo Pod | 0.05 | 50000000000000000 |
+| Full Reset | 0.10 | 100000000000000000 |
+
+### Wallet Ledger
+- RON entries display as `-0.0100 RON` with Ronin Explorer links
+- `ronEntryCount` query ensures `hasActivity` check includes RON-only users
+- Debit query uses `tx_type IN ('training_fee', 'race_entry_fee')` filter instead of `amount_nanoerg < 0` (RON entries have `amount_nanoerg = 0`)
+
+### Batch Training (RON)
+- **Backend**: `train-batch.ts` — chain detection from collection, `verifyRoninTxOnChain` with `totalWei = perFee × batchSize`
+- **Frontend**: `handleBatchSubmit` `walletType === 'ronin'` branch, `BatchTrainingView` accepts `chain` prop, RON fee display + payment selector
+
+### Batch Race Entry (RON)
+- **Backend**: `enter-batch.ts` — chain detection from race's collection join, RON TX verification, `paymentCurrency: 'ron'` passthrough
+
+### Treatment Center (RON)
+- **Backend**: `execute-treatment.ts` — fetches `contract_address` from collection for ownership check, RON ledger entries with `feeTokenId: 'RON'`
+- **Frontend**: `Treatment.tsx` — RON payment branch, tier cards show RON costs, confirm dialog shows RON fee amount
+- **DB**: Required `credit_ledger` CHECK constraint ALTER to add `'treatment_fee'` to allowed `tx_type` values
+
+### Bugs Fixed
+- `verifyRoninNFTOwnership` called with wrong arg order in `execute-treatment.ts` (token_id as contractAddr → ENS crash on Ronin)
+- `isValidErgoAddr()` rejecting `0x` addresses in `train-batch.ts` and `enter-batch.ts`
+- Wallet Ledger showing "No activity" for RON-only users (debit query excluded `amount_nanoerg = 0` rows)
+- `BatchTrainingResultModal` showing only arrow icon for TX link (no truncated hash)
+
+### Key Files
+- `lib/ronin/server.ts` — Server-side ownership/signature verification
+- `src/lib/ronin/client.ts` — Wallet connection
+- `src/lib/ronin/discovery.ts` — ERC-721 token enumeration
+- `src/lib/ronin/transactions.ts` — RON fee TX building with memo support
+- `api/_lib/verify-tx.ts` — `verifyRoninTxOnChain()` RPC verification
+- `api/_lib/execute-treatment.ts` — Treatment executor (chain-aware)
+- `api/v2/train-batch.ts` — Batch training (chain-aware)
+- `api/v2/races/[id]/enter-batch.ts` — Batch race entry (chain-aware)
+- `src/pages/WalletLedger.tsx` — RON display + Ronin Explorer links
 
 ---
 

@@ -123,6 +123,7 @@ function getTokenIndex(): Map<string, AnetaAngelToken> {
 
 export class AnetaAngelsLoader implements CollectionLoader {
   readonly slug = 'Aneta Angels';
+  readonly chain = 'ergo' as const;
 
   isToken(tokenId: string): boolean {
     return getTokenIndex().has(tokenId);

@@ -12,6 +12,7 @@ import { getActiveSeason, getOrCreateCreatureStats } from './helpers.js';
 import { getGameConfig } from './config.js';
 import { applyConditionDecay } from '../../lib/training-engine.js';
 import { verifyNFTOwnership } from '../../lib/ergo/server.js';
+import { verifyRoninNFTOwnership } from '../../lib/ronin/server.js';
 import { recordLedgerEntry } from './credit-ledger.js';
 import { ActionError } from './execute-action.js';
 
@@ -32,9 +33,10 @@ export interface ExecuteTreatmentParams {
   treatmentType: string;
   walletAddress: string;
   txId?: string;
-  paymentCurrency?: 'erg' | 'token';
+  paymentCurrency?: 'erg' | 'token' | 'ron';
   feeTokenId?: string;
   feeTokenAmount?: number;
+  chain?: 'ergo' | 'ronin';
 }
 
 export interface ExecuteTreatmentResult {
@@ -53,7 +55,7 @@ export interface ExecuteTreatmentResult {
 export async function executeTreatmentStart(
   params: ExecuteTreatmentParams,
 ): Promise<ExecuteTreatmentResult> {
-  const { creatureId, treatmentType, walletAddress, txId, paymentCurrency, feeTokenId, feeTokenAmount } = params;
+  const { creatureId, treatmentType, walletAddress, txId, paymentCurrency, feeTokenId, feeTokenAmount, chain } = params;
 
   // 1. Verify creature + ownership (B1-3: staleness check on API unavailability)
   const { data: creature, error: creatureErr } = await supabase
@@ -67,33 +69,66 @@ export async function executeTreatmentStart(
   }
 
   const STALENESS_HOURS = 24;
-  const ownership = await verifyNFTOwnership(walletAddress, creature.token_id);
-  if (!ownership.ownsToken) {
-    if (ownership.apiUnavailable) {
+
+  if (chain === 'ronin') {
+    // Ronin ownership: ownerOf() RPC call — need contract address from collection
+    const { data: col } = await supabase
+      .from('collections')
+      .select('contract_address')
+      .eq('id', creature.collection_id)
+      .single();
+    if (!col?.contract_address) {
+      throw new ActionError(500, 'Collection missing contract address');
+    }
+    const ownership = await verifyRoninNFTOwnership(walletAddress, col.contract_address, creature.token_id);
+    if (ownership.error) {
+      // RPC error — soft-fail, trust DB if cached
       if (creature.owner_address === walletAddress) {
-        const verifiedAt = creature.ownership_verified_at ? new Date(creature.ownership_verified_at) : null;
-        const staleMs = STALENESS_HOURS * 60 * 60 * 1000;
-        if (!verifiedAt || (Date.now() - verifiedAt.getTime()) > staleMs) {
-          throw new ActionError(503, 'Ownership verification is temporarily unavailable and cached verification has expired. Please try again later.');
-        }
-        console.warn(`Explorer API unavailable — trusting cached verification for creature ${creatureId}`);
+        console.warn(`Ronin RPC error during treatment ownership check — trusting cached for creature ${creatureId}`);
       } else {
         throw new ActionError(503, 'Ownership verification temporarily unavailable. Please try again.');
       }
-    } else {
+    } else if (!ownership.ownsToken) {
       if (creature.owner_address === walletAddress) {
         await supabase.from('creatures').update({ owner_address: null, ownership_verified_at: null }).eq('id', creatureId);
       }
       throw new ActionError(403, 'You no longer own this NFT on-chain');
+    } else {
+      await supabase.from('creatures').update({
+        owner_address: walletAddress,
+        ownership_verified_at: new Date().toISOString(),
+      }).eq('id', creatureId);
     }
-  }
+  } else {
+    // Ergo ownership: Explorer API
+    const ownership = await verifyNFTOwnership(walletAddress, creature.token_id);
+    if (!ownership.ownsToken) {
+      if (ownership.apiUnavailable) {
+        if (creature.owner_address === walletAddress) {
+          const verifiedAt = creature.ownership_verified_at ? new Date(creature.ownership_verified_at) : null;
+          const staleMs = STALENESS_HOURS * 60 * 60 * 1000;
+          if (!verifiedAt || (Date.now() - verifiedAt.getTime()) > staleMs) {
+            throw new ActionError(503, 'Ownership verification is temporarily unavailable and cached verification has expired. Please try again later.');
+          }
+          console.warn(`Explorer API unavailable — trusting cached verification for creature ${creatureId}`);
+        } else {
+          throw new ActionError(503, 'Ownership verification temporarily unavailable. Please try again.');
+        }
+      } else {
+        if (creature.owner_address === walletAddress) {
+          await supabase.from('creatures').update({ owner_address: null, ownership_verified_at: null }).eq('id', creatureId);
+        }
+        throw new ActionError(403, 'You no longer own this NFT on-chain');
+      }
+    }
 
-  // On-chain verification succeeded — update owner + timestamp
-  if (creature.owner_address !== walletAddress || ownership.ownsToken) {
-    await supabase.from('creatures').update({
-      owner_address: walletAddress,
-      ownership_verified_at: new Date().toISOString(),
-    }).eq('id', creatureId);
+    // On-chain verification succeeded — update owner + timestamp
+    if (creature.owner_address !== walletAddress || ownership.ownsToken) {
+      await supabase.from('creatures').update({
+        owner_address: walletAddress,
+        ownership_verified_at: new Date().toISOString(),
+      }).eq('id', creatureId);
+    }
   }
 
   // 2. Get active season
@@ -188,14 +223,16 @@ export async function executeTreatmentStart(
   await recordLedgerEntry({
     ownerAddress: walletAddress,
     txType: 'treatment_fee',
-    amountNanoerg: -treatmentDef.cost_nanoerg,
+    amountNanoerg: paymentCurrency === 'ron' ? 0 : -treatmentDef.cost_nanoerg,
     creatureId,
     seasonId: season.id,
-    memo: `Treatment: ${treatmentDef.name}`,
+    memo: paymentCurrency === 'ron'
+      ? `Treatment: ${treatmentDef.name} (${feeTokenAmount ?? 0} wei RON)`
+      : `Treatment: ${treatmentDef.name}`,
     txId,
     shadow: !txId,
-    feeTokenId: paymentCurrency === 'token' ? feeTokenId : undefined,
-    feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : undefined,
+    feeTokenId: paymentCurrency === 'token' ? feeTokenId : paymentCurrency === 'ron' ? 'RON' : undefined,
+    feeTokenAmount: paymentCurrency === 'token' ? feeTokenAmount : paymentCurrency === 'ron' ? feeTokenAmount : undefined,
   });
 
   return {

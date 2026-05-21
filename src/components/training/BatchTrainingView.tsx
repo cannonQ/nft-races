@@ -89,6 +89,7 @@ interface BatchTrainingViewProps {
   requireFees: boolean;
   feeToken: any;
   trainingFeeNanoerg: number;
+  chain?: 'ergo' | 'ronin';
   onSubmit: (
     creatures: BatchTrainCreatureInput[],
     paymentCurrency?: PaymentCurrency,
@@ -104,6 +105,7 @@ export function BatchTrainingView({
   requireFees,
   feeToken,
   trainingFeeNanoerg,
+  chain,
   onSubmit,
   submitting,
   error,
@@ -113,12 +115,13 @@ export function BatchTrainingView({
   const [creatureStates, setCreatureStates] = useState<Map<string, BatchCreatureState>>(new Map());
   const [defaultActivity, setDefaultActivity] = useState<string | null>(null);
   const [autoApplyBoosts, setAutoApplyBoosts] = useState(true);
-  const [paymentCurrency, setPaymentCurrency] = useState<PaymentCurrency>(feeToken ? 'token' : 'erg');
+  const [paymentCurrency, setPaymentCurrency] = useState<PaymentCurrency>(chain === 'ronin' ? 'ron' : feeToken ? 'token' : 'erg');
 
-  // Default to token payment when feeToken loads async
+  // Default to token payment when feeToken loads async, or RON for Ronin
   useEffect(() => {
-    if (feeToken) setPaymentCurrency('token');
-  }, [feeToken]);
+    if (chain === 'ronin') setPaymentCurrency('ron');
+    else if (feeToken) setPaymentCurrency('token');
+  }, [feeToken, chain]);
 
   // Merge server activity config
   const activities = useMemo(() => {
@@ -246,6 +249,9 @@ export function BatchTrainingView({
   const totalFeeNanoerg = trainingFeeNanoerg * selected.size;
   const totalFeeErg = totalFeeNanoerg / 1_000_000_000;
   const totalFeeToken = trainingFeeToken ? trainingFeeToken * selected.size : null;
+  const roninFeeWei = gameConfig?.roninTrainingFeeWei ?? '10000000000000000';
+  const perRon = Number(roninFeeWei) / 1e18;
+  const totalFeeRon = perRon * selected.size;
 
   // Check that every selected creature has an activity assigned (via default or per-creature override)
   const allSelectedHaveActivity = useMemo(() => {
@@ -648,7 +654,16 @@ export function BatchTrainingView({
       {/* Footer: fee summary + submit */}
       <div className="cyber-card rounded-xl p-4 space-y-3">
         {/* Payment selector */}
-        {requireFees && feeToken && (
+        {requireFees && chain === 'ronin' && (
+          <div className="flex gap-2">
+            <button
+              className="text-xs px-3 py-1.5 rounded-lg bg-primary/20 text-primary border border-primary/30"
+            >
+              RON
+            </button>
+          </div>
+        )}
+        {requireFees && chain !== 'ronin' && feeToken && (
           <div className="flex gap-2">
             <button
               onClick={() => setPaymentCurrency('erg')}
@@ -678,7 +693,11 @@ export function BatchTrainingView({
         {/* Fee summary */}
         {requireFees && selected.size > 0 && (
           <div className="text-sm text-muted-foreground">
-            {paymentCurrency === 'token' && totalFeeToken != null ? (
+            {paymentCurrency === 'ron' ? (
+              <span>
+                {selected.size} x {perRon.toFixed(4)} RON = <strong className="text-foreground">{totalFeeRon.toFixed(4)} RON</strong>
+              </span>
+            ) : paymentCurrency === 'token' && totalFeeToken != null ? (
               <span>
                 {selected.size} x {trainingFeeToken} {feeToken?.name} = <strong className="text-foreground">{totalFeeToken} {feeToken?.name}</strong>
               </span>

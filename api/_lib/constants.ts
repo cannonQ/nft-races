@@ -29,6 +29,16 @@ export const TREASURY_ERGO_TREE = process.env.TREASURY_ERGO_TREE || '';
 /** When true, real ERG payments are required for training/race entry */
 export const REQUIRE_FEES = process.env.REQUIRE_FEES === 'true';
 
+/** Ronin treasury address receiving RON fee payments */
+export const RONIN_TREASURY_ADDRESS =
+  process.env.RONIN_TREASURY_ADDRESS || '0x080723FBb6De9CEF0b0060B8Fc5b26172beB689A';
+
+/** Ronin training fee in wei (0.01 RON = 10^16 wei) */
+export const RONIN_TRAINING_FEE_WEI = '10000000000000000';
+
+/** Ronin default race entry fee in wei (0.05 RON = 5 * 10^16 wei) */
+export const RONIN_RACE_ENTRY_FEE_WEI = '50000000000000000';
+
 /** Rarity class definitions — maps class name to allowed rarity tiers */
 export type RarityClass = 'rookie' | 'contender' | 'champion';
 

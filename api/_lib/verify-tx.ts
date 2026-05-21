@@ -145,6 +145,79 @@ export async function verifyTokenTxOnChain(
   }
 }
 
+// ── Ronin TX verification (RON native transfers) ─────────────────
+
+// Cached Ronin provider (reused across invocations in warm serverless instances)
+let _roninProvider: import('ethers').JsonRpcProvider | null = null;
+
+/**
+ * Verify that a Ronin TX exists on-chain (confirmed), sends to the
+ * treasury address, and the value is at least the expected amount.
+ *
+ * Same soft-fail pattern: if RPC is unreachable, allow. Dedup via
+ * isTxIdUsed() is the hard guard.
+ */
+export async function verifyRoninTxOnChain(
+  txHash: string,
+  treasuryAddress: string,
+  expectedWei: string,
+): Promise<{ valid: boolean; reason?: string }> {
+  // Format validation — Ronin TX hashes are 0x-prefixed 64-char hex
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) {
+    return { valid: false, reason: 'Invalid Ronin transaction hash format' };
+  }
+
+  try {
+    // Lazy import ethers + reuse cached provider (staticNetwork avoids detection delay)
+    const { ethers } = await import('ethers');
+    if (!_roninProvider) {
+      const RONIN_RPC = 'https://api.roninchain.com/rpc';
+      _roninProvider = new ethers.JsonRpcProvider(RONIN_RPC, ethers.Network.from(2020), {
+        staticNetwork: true,
+      });
+    }
+    const provider = _roninProvider;
+
+    // Check receipt for confirmation
+    const receipt = await provider.getTransactionReceipt(txHash);
+    if (!receipt) {
+      // TX not yet confirmed — soft-allow (may still be pending)
+      console.warn(`verifyRoninTxOnChain: TX ${txHash} not yet confirmed (soft-allowing)`);
+      return { valid: true };
+    }
+
+    if (receipt.status !== 1) {
+      return { valid: false, reason: 'Transaction reverted' };
+    }
+
+    // Check TX details: to address + value
+    const tx = await provider.getTransaction(txHash);
+    if (!tx) {
+      console.warn(`verifyRoninTxOnChain: TX ${txHash} details unavailable (soft-allowing)`);
+      return { valid: true };
+    }
+
+    if (tx.to?.toLowerCase() !== treasuryAddress.toLowerCase()) {
+      return {
+        valid: false,
+        reason: `Payment sent to wrong address: expected ${treasuryAddress}, got ${tx.to}`,
+      };
+    }
+
+    if (tx.value < BigInt(expectedWei)) {
+      return {
+        valid: false,
+        reason: `Insufficient payment: expected ${expectedWei} wei, got ${tx.value.toString()}`,
+      };
+    }
+
+    return { valid: true };
+  } catch (err) {
+    console.warn('verifyRoninTxOnChain: RPC unreachable, soft-allowing:', err);
+    return { valid: true };
+  }
+}
+
 // ── A3-3: ErgoPay blockchain fallback (extracted + dedup) ─────────
 
 /**
