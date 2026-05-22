@@ -1,0 +1,26 @@
+{
+  "name": "cyberpets-bridge-bot",
+  "version": "0.1.0",
+  "description": "Ronin-to-Ergo bridge watcher for CyberPets Racing",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "dev:watch": "ts-node-dev --respawn src/index.ts"
+  },
+  "dependencies": {
+    "@fleet-sdk/core": "^0.6.0",
+    "@fleet-sdk/wallet": "^0.6.0",
+    "@fleet-sdk/crypto": "^0.6.0",
+    "@supabase/supabase-js": "^2.39.0",
+    "ethers": "^6.11.0",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.0",
+    "ts-node": "^10.9.2",
+    "ts-node-dev": "^2.0.0",
+    "@types/node": "^20.10.0"
+  }
+}
