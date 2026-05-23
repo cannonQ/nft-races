@@ -1,12 +1,14 @@
 # Branch: feature/sprint-4-tx-builders
 
+> 🔗 **Reused by the PoD keeper.** The TX builders on this branch are the Ergo-side primitives that the PoD bridge bot (v2) will call to sign training/treatment/race-entry/admin TXs on behalf of Ronin players. They also remain available as the Ergo-native (Nautilus-direct) play path. See `POD-CLOSEOUT.md` and `ronin-pod-architecture.html` on `main` / working tree for the broader project landscape.
+
 **Purpose:** Client-side TX builders that replace Phase 1 API mutations with direct Ergo contract signing via Nautilus/ErgoPay.
 
 **Status:** ~90% complete — fee output bug FIXED, all builders scaffolded, hooks wired. Ready for first signed mainnet TX test.
 
 **Parent:** `main` (branched from `0688c86`)
 
-**Last updated:** 2026-05-21
+**Last updated:** 2026-05-21 · PoD reuse notice added 2026-05-22
 
 ---
 
