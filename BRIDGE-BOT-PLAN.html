@@ -118,6 +118,11 @@
   <div class="meta">Delivered 2026-05-21 · Scope: Ronin-to-Ergo bridge watcher service + Sprint 4 fixes</div>
 </header>
 
+<div class="note-box warn" style="font-size:15px; line-height:1.5;">
+  <strong>⚠ This is v1 — superseded by the PoD (Proof of Demand) architecture.</strong>
+  This doc records what the v1 bridge bot actually delivered (a treasury-watcher + UTF-8 memo decoder with Supabase as authoritative state). The project has since pivoted to a no-database, event-driven, multi-contract design where Ronin contracts hold escrow and emit events, and the keeper bot is permissionless. See <code>ronin-pod-architecture.html</code> for the target architecture, <code>POD-CLOSEOUT.md</code> for the workstreams required to evolve v1 into v2 (~30-42 working days), and <code>STATUS.html</code> for the overall project landscape. The v1 code on this branch is reusable (Plasma client, dispatcher patterns, Ergo TX builder structure) but the watcher / memo-parser / Supabase-as-truth pieces will be replaced.
+</div>
+
 <div class="grid">
   <div class="stat"><div class="num green">10</div><div class="label">Source Files Delivered</div></div>
   <div class="stat"><div class="num green">2,701</div><div class="label">Lines Written</div></div>

@@ -1,12 +1,15 @@
 # Branch: feature/bridge-bot
 
+> ⚠ **This is bridge bot v1 — superseded by the PoD architecture.**
+> The v1 design (treasury-watcher + UTF-8 memos + Supabase-as-truth) is incompatible with the no-DB, event-driven, no-house-wallet goals of the PoD (Proof of Demand) architecture. The v1 code on this branch is partly reusable (Plasma client, Ergo TX builder, dispatcher patterns) but the watcher / memo-parser / DB pieces will be replaced. See `POD-CLOSEOUT.md` and `ronin-pod-architecture.html` on `main` / working tree for the target design and ~30-42 day close-out plan.
+
 **Purpose:** Ronin-to-Ergo bridge watcher service. Detects RON payments to the treasury wallet, decodes action memos, and bridges them to Ergo on-chain actions via the Plasma Service.
 
-**Status:** Code complete, compiles clean. Needs live integration testing (Ronin RPC + Plasma Service + Ergo node).
+**Status:** v1 code complete, compiles clean, untested live. Refactor to v2 (PoD) pending.
 
 **Parent:** `feature/sprint-4-tx-builders` (includes the Sprint 4 fee fix)
 
-**Last updated:** 2026-05-21
+**Last updated:** 2026-05-21 · v1-superseded notice added 2026-05-22
 
 ---
 
@@ -110,7 +113,7 @@ main
  └── feature/sprint-4-tx-builders   ← Sprint 4 WIP + fee fix (18 files, 2,647 lines)
       └── feature/bridge-bot        ← Bridge bot service (16 files, 4,406 lines)
 
- └── laptop/ronin-march7            ← Ronin direct integration (separate, not merged)
+ └── feature/ronin-phase-1            ← Ronin direct integration (separate, not merged)
 ```
 
-The bridge bot makes `laptop/ronin-march7` convergent with Ergo — Ronin users pay RON, bot executes on Ergo, same Supabase read model. Eventually the laptop branch frontend + bridge bot backend = unified dual-chain game.
+The bridge bot makes `feature/ronin-phase-1` convergent with Ergo — Ronin users pay RON, bot executes on Ergo, same Supabase read model. Eventually the laptop branch frontend + bridge bot backend = unified dual-chain game.
