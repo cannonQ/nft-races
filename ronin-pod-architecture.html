@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CyberPets Racing x Ronin PoD — Architecture Overview</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #222632;
+    --border: #2e3345;
+    --text: #e2e4ea;
+    --text-dim: #8b8fa3;
+    --ronin-primary: #4f6ef7;
+    --ronin-dim: #2a3a8a;
+    --ronin-surface: #181d35;
+    --ronin-border: #2a3578;
+    --ergo-primary: #f59e0b;
+    --ergo-dim: #92610b;
+    --ergo-surface: #1f1a0f;
+    --ergo-border: #5c4a1a;
+    --bridge-primary: #10b981;
+    --bridge-dim: #065f46;
+    --bridge-surface: #0f1f1a;
+    --accent: #a78bfa;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .container { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
+
+  /* Header */
+  header {
+    padding: 40px 0 20px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 48px;
+  }
+  header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+  }
+  header h1 .ronin { color: var(--ronin-primary); }
+  header h1 .ergo { color: var(--ergo-primary); }
+  header p { color: var(--text-dim); font-size: 1rem; }
+
+  /* Section headers */
+  .section { margin-bottom: 56px; }
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .section-header h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  .section-header .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .section-header .toggle {
+    margin-left: auto;
+    font-size: 1.2rem;
+    color: var(--text-dim);
+    transition: transform 0.3s;
+  }
+  .section-header .toggle.collapsed { transform: rotate(-90deg); }
+  .section-body {
+    overflow: hidden;
+    transition: max-height 0.4s ease, opacity 0.3s ease;
+  }
+  .section-body.collapsed { max-height: 0 !important; opacity: 0; }
+
+  /* ===================== SECTION 1: Big Picture ===================== */
+  .big-picture {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0;
+    align-items: stretch;
+    min-height: 520px;
+  }
+  .chain-col {
+    padding: 24px;
+    border-radius: 16px;
+    border: 1px solid;
+  }
+  .chain-col.ronin {
+    background: var(--ronin-surface);
+    border-color: var(--ronin-border);
+  }
+  .chain-col.ergo {
+    background: var(--ergo-surface);
+    border-color: var(--ergo-border);
+  }
+  .chain-label {
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+  }
+  .chain-col.ronin .chain-label { color: var(--ronin-primary); }
+  .chain-col.ergo .chain-label { color: var(--ergo-primary); }
+  .chain-subtitle {
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .contract-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .contract-box:hover {
+    border-color: var(--ronin-primary);
+    box-shadow: 0 0 16px rgba(79,110,247,0.15);
+  }
+  .chain-col.ergo .contract-box:hover {
+    border-color: var(--ergo-primary);
+    box-shadow: 0 0 16px rgba(245,158,11,0.15);
+  }
+  .contract-box .name {
+    font-weight: 700;
+    font-size: 0.95rem;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chain-col.ronin .contract-box .name { color: var(--ronin-primary); }
+  .chain-col.ergo .contract-box .name { color: var(--ergo-primary); }
+  .contract-box .io {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+  .contract-box .io-label {
+    font-weight: 600;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    margin-bottom: 2px;
+  }
+  .contract-box .io-in, .contract-box .io-out {
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--bg);
+  }
+  .contract-box .io-in { border-left: 2px solid var(--bridge-primary); }
+  .contract-box .io-out { border-left: 2px solid var(--accent); }
+
+  /* Bridge column */
+  .bridge-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    position: relative;
+    min-width: 140px;
+  }
+  .bridge-icon {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    background: var(--bridge-surface);
+    border: 2px solid var(--bridge-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+    box-shadow: 0 0 24px rgba(16,185,129,0.2);
+    animation: bridgePulse 2s ease-in-out infinite;
+  }
+  @keyframes bridgePulse {
+    0%, 100% { box-shadow: 0 0 16px rgba(16,185,129,0.2); }
+    50% { box-shadow: 0 0 32px rgba(16,185,129,0.4); }
+  }
+  .bridge-label {
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: var(--bridge-primary);
+    margin-bottom: 16px;
+  }
+  .bridge-arrows {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+  .bridge-arrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .bridge-arrow .dir {
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .bridge-arrow .dir.right { color: var(--ergo-primary); }
+  .bridge-arrow .dir.left { color: var(--ronin-primary); }
+
+  /* ===================== SECTION 2: Player Flow ===================== */
+  .flow-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .flow-step {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .flow-step::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .flow-step.step-ronin::before { background: var(--ronin-primary); }
+  .flow-step.step-bridge::before { background: var(--bridge-primary); }
+  .flow-step.step-ergo::before { background: var(--ergo-primary); }
+  .flow-step .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .flow-step h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .flow-step .player-action {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+  .flow-detail {
+    font-size: 0.8rem;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .flow-detail .tag {
+    flex-shrink: 0;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+  }
+  .tag-contract { background: var(--ronin-dim); color: var(--ronin-primary); }
+  .tag-bridge { background: var(--bridge-dim); color: var(--bridge-primary); }
+  .tag-ergo { background: var(--ergo-dim); color: var(--ergo-primary); }
+
+  /* Connecting arrows between flow steps */
+  .flow-connector {
+    display: none; /* shown on desktop via media query */
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: var(--text-dim);
+    animation: arrowBounce 1.5s ease-in-out infinite;
+  }
+  @keyframes arrowBounce {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(4px); }
+  }
+
+  /* ===================== SECTION 3: PoD Activity Map ===================== */
+  .pod-map {
+    overflow-x: auto;
+  }
+  .pod-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .pod-table th, .pod-table td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  .pod-table th {
+    background: var(--surface2);
+    font-weight: 700;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    position: sticky;
+    top: 0;
+  }
+  .pod-table td { background: var(--surface); }
+  .pod-table tr:hover td { background: var(--surface2); }
+  .pod-table .check {
+    color: var(--bridge-primary);
+    font-size: 1.1rem;
+    font-weight: 700;
+  }
+  .pod-table .contract-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .pod-table .contract-tag.registry { background: #1e2a5a; color: #7c9dff; }
+  .pod-table .contract-tag.training { background: #1a2e2a; color: #6ee7b7; }
+  .pod-table .contract-tag.race { background: #2d1a3a; color: #c084fc; }
+  .pod-table .contract-tag.season { background: #2a2210; color: #fbbf24; }
+
+  .pod-counter {
+    margin-top: 20px;
+    padding: 20px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--ronin-surface), var(--surface));
+    border: 1px solid var(--ronin-border);
+    text-align: center;
+  }
+  .pod-counter .big-num {
+    font-size: 2.5rem;
+    font-weight: 800;
+    color: var(--ronin-primary);
+    display: block;
+  }
+  .pod-counter .calc {
+    font-size: 0.9rem;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .pod-counter .calc span { color: var(--text); font-weight: 600; }
+
+  /* ===================== SECTION 4: Contract Details ===================== */
+  .contract-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+  }
+  .contract-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .contract-card-header {
+    padding: 16px 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.2s;
+  }
+  .contract-card-header:hover { background: var(--surface2); }
+  .contract-card-header .icon {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+  }
+  .contract-card-header .icon.registry { background: #1e2a5a; }
+  .contract-card-header .icon.training { background: #1a2e2a; }
+  .contract-card-header .icon.race { background: #2d1a3a; }
+  .contract-card-header .icon.season { background: #2a2210; }
+  .contract-card-header h3 { font-size: 0.95rem; font-weight: 600; }
+  .contract-card-header .purpose {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+  .contract-card-header .expand {
+    margin-left: auto;
+    font-size: 1rem;
+    color: var(--text-dim);
+    transition: transform 0.3s;
+  }
+  .contract-card-header .expand.open { transform: rotate(180deg); }
+  .contract-card-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.4s ease;
+  }
+  .contract-card-body.open { max-height: 600px; }
+  .contract-card-body-inner { padding: 16px 20px; }
+  .detail-section {
+    margin-bottom: 14px;
+  }
+  .detail-section:last-child { margin-bottom: 0; }
+  .detail-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 700;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+  }
+  .detail-list {
+    list-style: none;
+    font-size: 0.82rem;
+  }
+  .detail-list li {
+    padding: 3px 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .detail-list li::before {
+    content: '\25B8';
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .pod-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--ronin-surface);
+    border: 1px solid var(--ronin-border);
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ronin-primary);
+  }
+
+  /* ===================== SECTION 5: What This Is NOT ===================== */
+  .not-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+  .not-card {
+    background: var(--surface);
+    border: 1px solid #3b1c1c;
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+  }
+  .not-card .not-icon {
+    font-size: 1.5rem;
+    margin-bottom: 10px;
+    display: block;
+  }
+  .not-card h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #f87171;
+    margin-bottom: 6px;
+  }
+  .not-card p {
+    font-size: 0.82rem;
+    color: var(--text-dim);
+  }
+  .not-card .instead {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: 0.8rem;
+  }
+  .not-card .instead strong {
+    color: var(--bridge-primary);
+  }
+
+  .summary-bar {
+    margin-top: 24px;
+    padding: 20px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--bridge-surface), var(--surface));
+    border: 1px solid var(--bridge-primary);
+    text-align: center;
+    font-size: 0.95rem;
+    color: var(--text);
+  }
+  .summary-bar strong { color: var(--bridge-primary); }
+
+  /* Footer */
+  footer {
+    margin-top: 48px;
+    padding: 24px 0;
+    text-align: center;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 0.8rem;
+  }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .big-picture {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .bridge-col {
+      flex-direction: row;
+      gap: 16px;
+      min-width: auto;
+      padding: 16px;
+    }
+    .bridge-arrows { flex-direction: row; flex-wrap: wrap; }
+  }
+  @media (max-width: 600px) {
+    header h1 { font-size: 1.4rem; }
+    .container { padding: 0 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1><span class="ergo">CyberPets Racing</span> &times; <span class="ronin">Ronin PoD</span></h1>
+    <p>Architecture Overview &mdash; Dual-Chain Integration</p>
+  </header>
+
+  <!-- ============== SECTION 1 ============== -->
+  <div class="section" id="s1">
+    <div class="section-header" onclick="toggleSection('s1')">
+      <span class="num">1</span>
+      <h2>The Big Picture</h2>
+      <span class="toggle" id="s1-toggle">&#9662;</span>
+    </div>
+    <div class="section-body" id="s1-body">
+      <div class="big-picture">
+        <!-- RONIN COLUMN -->
+        <div class="chain-col ronin">
+          <div class="chain-label">Ronin Chain</div>
+          <div class="chain-subtitle">Payment Rail + PoD Activity Surface</div>
+
+          <div class="contract-box">
+            <div class="name">&#128218; CreatureRegistry.sol</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">IN</div>
+                ERC-721 token ID, wallet signature
+              </div>
+              <div class="io-out">
+                <div class="io-label">OUT</div>
+                CreatureRegistered event
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#9889; TrainingVault.sol</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">IN</div>
+                RON payment (training + treatment fees)
+              </div>
+              <div class="io-out">
+                <div class="io-label">OUT</div>
+                TrainingPaid / TreatmentPaid events
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#127937; RaceVault.sol</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">IN</div>
+                RON entry fee, creature ID
+              </div>
+              <div class="io-out">
+                <div class="io-label">OUT</div>
+                RaceEntered event, RON payouts to winners
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#127942; SeasonVault.sol</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">IN</div>
+                Season data from bridge-bot
+              </div>
+              <div class="io-out">
+                <div class="io-label">OUT</div>
+                Leaderboard rewards distribution
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BRIDGE COLUMN -->
+        <div class="bridge-col">
+          <div class="bridge-icon">&#128279;</div>
+          <div class="bridge-label">BRIDGE-BOT</div>
+          <div class="bridge-arrows">
+            <div class="bridge-arrow">
+              <span class="dir right">&#8594;</span>
+              <span>Events &#8594; Ergo processing</span>
+            </div>
+            <div class="bridge-arrow">
+              <span class="dir left">&#8592;</span>
+              <span>Results &#8594; Ronin payouts</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ERGO COLUMN -->
+        <div class="chain-col ergo">
+          <div class="chain-label">Ergo Chain</div>
+          <div class="chain-subtitle">Game Brain + Integrity Layer</div>
+
+          <div class="contract-box">
+            <div class="name">&#127795; Creature State</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">Stores</div>
+                AVL tree: stats, training history, lineage
+              </div>
+              <div class="io-out">
+                <div class="io-label">Provides</div>
+                Current creature attributes for races
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#127922; Race Resolution</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">Uses</div>
+                PoW block hash as provably-fair RNG
+              </div>
+              <div class="io-out">
+                <div class="io-label">Produces</div>
+                Race results, winner rankings, payout map
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#128202; Season Settlement</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">Aggregates</div>
+                All race results for the season period
+              </div>
+              <div class="io-out">
+                <div class="io-label">Produces</div>
+                Final standings, reward calculations
+              </div>
+            </div>
+          </div>
+
+          <div class="contract-box">
+            <div class="name">&#128274; Audit Trail</div>
+            <div class="io">
+              <div class="io-in">
+                <div class="io-label">Records</div>
+                Every game action, immutably on-chain
+              </div>
+              <div class="io-out">
+                <div class="io-label">Guarantees</div>
+                Provably fair, publicly verifiable
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== SECTION 2 ============== -->
+  <div class="section" id="s2">
+    <div class="section-header" onclick="toggleSection('s2')">
+      <span class="num">2</span>
+      <h2>Player Flow</h2>
+      <span class="toggle" id="s2-toggle">&#9662;</span>
+    </div>
+    <div class="section-body" id="s2-body">
+      <div class="flow-steps">
+
+        <div class="flow-step step-ronin">
+          <span class="step-num">1</span>
+          <h3>Connect Ronin Wallet</h3>
+          <p class="player-action">Player clicks "Connect" in the game UI</p>
+          <div class="flow-detail">
+            <span class="tag tag-contract">Wallet</span>
+            Ronin wallet connects via WalletConnect or browser extension
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-contract">Verify</span>
+            Game reads player's CyberCitizens NFTs from Ronin
+          </div>
+        </div>
+
+        <div class="flow-step step-ronin">
+          <span class="step-num">2</span>
+          <h3>Register CyberCitizen</h3>
+          <p class="player-action">Player selects an NFT and registers it for racing</p>
+          <div class="flow-detail">
+            <span class="tag tag-contract">TX</span>
+            CreatureRegistry.sol &mdash; verifies ERC-721 ownership, emits CreatureRegistered
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-bridge">Bridge</span>
+            Bridge-bot picks up event, creates creature state on Ergo
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-ergo">Ergo</span>
+            AVL tree entry created with base stats
+          </div>
+        </div>
+
+        <div class="flow-step step-ronin">
+          <span class="step-num">3</span>
+          <h3>Train Creature</h3>
+          <p class="player-action">Player picks a training activity and pays the fee</p>
+          <div class="flow-detail">
+            <span class="tag tag-contract">TX</span>
+            TrainingVault.sol &mdash; accepts RON, emits TrainingPaid event
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-bridge">Bridge</span>
+            Bridge-bot relays training type + creature ID to Ergo
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-ergo">Ergo</span>
+            Processes training logic, updates creature stats in AVL tree
+          </div>
+        </div>
+
+        <div class="flow-step step-ronin">
+          <span class="step-num">4</span>
+          <h3>Enter &amp; Run a Race</h3>
+          <p class="player-action">Player enters a race lobby, pays entry fee</p>
+          <div class="flow-detail">
+            <span class="tag tag-contract">TX</span>
+            RaceVault.sol &mdash; accepts RON entry fee, emits RaceEntered
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-bridge">Bridge</span>
+            Once field is full, bridge-bot triggers race on Ergo
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-ergo">Ergo</span>
+            Race resolved via PoW block hash RNG, results settled
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-bridge">Bridge</span>
+            Bridge-bot calls RaceVault.distributePayout() with winner data
+          </div>
+          <div class="flow-detail">
+            <span class="tag tag-contract">Payout</span>
+            Winners receive RON directly from RaceVault.sol
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== SECTION 3 ============== -->
+  <div class="section" id="s3">
+    <div class="section-header" onclick="toggleSection('s3')">
+      <span class="num">3</span>
+      <h2>PoD Activity Map</h2>
+      <span class="toggle" id="s3-toggle">&#9662;</span>
+    </div>
+    <div class="section-body" id="s3-body">
+      <div class="pod-map">
+        <table class="pod-table">
+          <thead>
+            <tr>
+              <th>Game Action</th>
+              <th>Ronin Contract</th>
+              <th>TX Type</th>
+              <th>PoD?</th>
+              <th>Frequency</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Register creature</td>
+              <td><span class="contract-tag registry">CreatureRegistry</span></td>
+              <td>Write (state change)</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>1x per NFT</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Speed drill</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Endurance run</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Agility course</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Strength gym</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Focus meditation</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Train &mdash; Recovery</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Daily per creature</td>
+            </tr>
+            <tr>
+              <td>Treat &mdash; Basic</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>As needed</td>
+            </tr>
+            <tr>
+              <td>Treat &mdash; Premium</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>As needed</td>
+            </tr>
+            <tr>
+              <td>Treat &mdash; Elite</td>
+              <td><span class="contract-tag training">TrainingVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>As needed</td>
+            </tr>
+            <tr>
+              <td>Enter race</td>
+              <td><span class="contract-tag race">RaceVault</span></td>
+              <td>Payment + event</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Multiple daily</td>
+            </tr>
+            <tr>
+              <td>Claim race payout</td>
+              <td><span class="contract-tag race">RaceVault</span></td>
+              <td>Payout distribution</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>Per race win</td>
+            </tr>
+            <tr>
+              <td>Season reward claim</td>
+              <td><span class="contract-tag season">SeasonVault</span></td>
+              <td>Payout distribution</td>
+              <td><span class="check">&#10003;</span></td>
+              <td>End of season</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pod-counter">
+        <span class="big-num">30+</span>
+        <div class="calc"><span>10 active players</span> &times; <span>3 actions/day</span> = 30+ daily contract TXs on your registered contracts</div>
+        <div class="calc" style="margin-top:6px; font-size:0.8rem;">Scale to 50 players &rarr; 150+ daily TXs. 200 players &rarr; 600+ daily TXs.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== SECTION 4 ============== -->
+  <div class="section" id="s4">
+    <div class="section-header" onclick="toggleSection('s4')">
+      <span class="num">4</span>
+      <h2>What Each Contract Does</h2>
+      <span class="toggle" id="s4-toggle">&#9662;</span>
+    </div>
+    <div class="section-body" id="s4-body">
+      <div class="contract-cards">
+
+        <!-- CreatureRegistry -->
+        <div class="contract-card">
+          <div class="contract-card-header" onclick="toggleCard(this)">
+            <div class="icon registry">&#128218;</div>
+            <div>
+              <h3>CreatureRegistry.sol</h3>
+              <div class="purpose">Links Ronin NFTs to the racing game</div>
+            </div>
+            <span class="expand">&#9662;</span>
+          </div>
+          <div class="contract-card-body">
+            <div class="contract-card-body-inner">
+              <div class="detail-section">
+                <div class="detail-label">Functions</div>
+                <ul class="detail-list">
+                  <li>registerCreature(tokenId) &mdash; verify ERC-721, create game entry</li>
+                  <li>deregisterCreature(tokenId) &mdash; remove from active roster</li>
+                  <li>getCreature(tokenId) &mdash; read registration status</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What goes in</div>
+                <ul class="detail-list">
+                  <li>Wallet signature proving NFT ownership</li>
+                  <li>Token ID of CyberCitizen ERC-721</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What comes out</div>
+                <ul class="detail-list">
+                  <li>CreatureRegistered(owner, tokenId) event for bridge-bot</li>
+                  <li>On-chain mapping of registered creatures</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">PoD Impact</div>
+                <div class="pod-badge">&#9889; 1 TX per new creature registered</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TrainingVault -->
+        <div class="contract-card">
+          <div class="contract-card-header" onclick="toggleCard(this)">
+            <div class="icon training">&#9889;</div>
+            <div>
+              <h3>TrainingVault.sol</h3>
+              <div class="purpose">Accepts training and treatment fee payments</div>
+            </div>
+            <span class="expand">&#9662;</span>
+          </div>
+          <div class="contract-card-body">
+            <div class="contract-card-body-inner">
+              <div class="detail-section">
+                <div class="detail-label">Functions</div>
+                <ul class="detail-list">
+                  <li>train(creatureId, activityType) &mdash; pay RON, emit event</li>
+                  <li>treat(creatureId, tier) &mdash; pay RON, emit event</li>
+                  <li>setFees(activityType, amount) &mdash; admin fee adjustment</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What goes in</div>
+                <ul class="detail-list">
+                  <li>RON payment (varies by activity type / treatment tier)</li>
+                  <li>Creature ID + activity selection</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What comes out</div>
+                <ul class="detail-list">
+                  <li>TrainingPaid(creatureId, activityType, amount) event</li>
+                  <li>TreatmentPaid(creatureId, tier, amount) event</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">PoD Impact</div>
+                <div class="pod-badge">&#9889; Highest volume &mdash; 6 training types + 3 treat tiers, daily per creature</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RaceVault -->
+        <div class="contract-card">
+          <div class="contract-card-header" onclick="toggleCard(this)">
+            <div class="icon race">&#127937;</div>
+            <div>
+              <h3>RaceVault.sol</h3>
+              <div class="purpose">Holds race entry fees, distributes winner payouts</div>
+            </div>
+            <span class="expand">&#9662;</span>
+          </div>
+          <div class="contract-card-body">
+            <div class="contract-card-body-inner">
+              <div class="detail-section">
+                <div class="detail-label">Functions</div>
+                <ul class="detail-list">
+                  <li>enterRace(raceId, creatureId) &mdash; pay entry fee</li>
+                  <li>distributePayout(raceId, winners[], amounts[]) &mdash; bridge-bot calls</li>
+                  <li>claimPayout(raceId) &mdash; winner claims if pull-based</li>
+                  <li>refundRace(raceId) &mdash; if race cancelled</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What goes in</div>
+                <ul class="detail-list">
+                  <li>RON entry fee per race</li>
+                  <li>Race results from bridge-bot (after Ergo resolution)</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What comes out</div>
+                <ul class="detail-list">
+                  <li>RaceEntered(raceId, creatureId, entryFee) event</li>
+                  <li>RaceSettled(raceId, winners[]) event</li>
+                  <li>RON payouts to winning wallets</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">PoD Impact</div>
+                <div class="pod-badge">&#9889; 2+ TXs per race (entry + payout) &times; N participants</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SeasonVault -->
+        <div class="contract-card">
+          <div class="contract-card-header" onclick="toggleCard(this)">
+            <div class="icon season">&#127942;</div>
+            <div>
+              <h3>SeasonVault.sol</h3>
+              <div class="purpose">Manages season lifecycle and leaderboard rewards</div>
+            </div>
+            <span class="expand">&#9662;</span>
+          </div>
+          <div class="contract-card-body">
+            <div class="contract-card-body-inner">
+              <div class="detail-section">
+                <div class="detail-label">Functions</div>
+                <ul class="detail-list">
+                  <li>startSeason(seasonId, params) &mdash; admin opens new season</li>
+                  <li>endSeason(seasonId, standings[]) &mdash; bridge-bot settles</li>
+                  <li>claimSeasonReward(seasonId) &mdash; player claims reward</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What goes in</div>
+                <ul class="detail-list">
+                  <li>Season parameters + reward pool (funded by race fee %)</li>
+                  <li>Final standings data from Ergo via bridge-bot</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">What comes out</div>
+                <ul class="detail-list">
+                  <li>SeasonStarted / SeasonEnded events</li>
+                  <li>RON leaderboard reward distributions</li>
+                </ul>
+              </div>
+              <div class="detail-section">
+                <div class="detail-label">PoD Impact</div>
+                <div class="pod-badge">&#9889; N claim TXs per season end (1 per qualifying player)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============== SECTION 5 ============== -->
+  <div class="section" id="s5">
+    <div class="section-header" onclick="toggleSection('s5')">
+      <span class="num">5</span>
+      <h2>What This Is NOT</h2>
+      <span class="toggle" id="s5-toggle">&#9662;</span>
+    </div>
+    <div class="section-body" id="s5-body">
+      <div class="not-grid">
+
+        <div class="not-card">
+          <span class="not-icon">&#10060;</span>
+          <h3>NOT game logic on Ronin</h3>
+          <p>Ronin contracts do not compute race outcomes, stat changes, or any game mechanics.</p>
+          <div class="instead"><strong>Instead:</strong> All game logic runs on Ergo, where PoW provides provably fair RNG and immutable state.</div>
+        </div>
+
+        <div class="not-card">
+          <span class="not-icon">&#127922;</span>
+          <h3>NOT RNG on Ronin</h3>
+          <p>Ronin is Proof-of-Authority. Its block hashes are predictable and unsuitable for fair randomness.</p>
+          <div class="instead"><strong>Instead:</strong> Ergo PoW block hashes provide cryptographically strong, publicly verifiable randomness.</div>
+        </div>
+
+        <div class="not-card">
+          <span class="not-icon">&#128260;</span>
+          <h3>NOT a replacement for Ergo</h3>
+          <p>This is a dual-chain architecture. Both chains run simultaneously, each doing what it does best.</p>
+          <div class="instead"><strong>Instead:</strong> Ronin = payment rail + PoD surface. Ergo = game brain + integrity layer. Both essential.</div>
+        </div>
+
+        <div class="not-card">
+          <span class="not-icon">&#129504;</span>
+          <h3>NOT smart contracts doing heavy lifting</h3>
+          <p>The Ronin contracts are intentionally simple. No complex state machines, no game loops.</p>
+          <div class="instead"><strong>Instead:</strong> They are <strong>receipt vaults</strong> + <strong>event emitters</strong>. Accept payment, emit event, distribute payout. That's it.</div>
+        </div>
+
+      </div>
+
+      <div class="summary-bar">
+        <strong>TL;DR</strong> &mdash; Ronin contracts are <strong>dumb pipes</strong> that maximize on-chain PoD activity. Ergo is the <strong>game brain</strong> that ensures fairness. The bridge-bot connects them.
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    CyberPets Racing &times; Ronin PoD Architecture &mdash; v1.0
+  </footer>
+</div>
+
+<script>
+  // Section collapse/expand
+  function toggleSection(id) {
+    const body = document.getElementById(id + '-body');
+    const toggle = document.getElementById(id + '-toggle');
+    body.classList.toggle('collapsed');
+    toggle.classList.toggle('collapsed');
+  }
+
+  // Initialize sections: measure natural heights then set max-height
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.section-body').forEach(el => {
+      el.style.maxHeight = el.scrollHeight + 'px';
+      // Re-measure on resize
+      const observer = new ResizeObserver(() => {
+        if (!el.classList.contains('collapsed')) {
+          el.style.maxHeight = el.scrollHeight + 'px';
+        }
+      });
+      observer.observe(el);
+    });
+  });
+
+  // Contract card expand/collapse
+  function toggleCard(header) {
+    const body = header.nextElementSibling;
+    const expand = header.querySelector('.expand');
+    body.classList.toggle('open');
+    expand.classList.toggle('open');
+  }
+</script>
+</body>
+</html>

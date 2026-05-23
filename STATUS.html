@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberPets Racing — Project Status</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-hi: #1c2128;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --accent: #f0883e;
+    --ergo: #ff7a45;
+    --ronin: #2563eb;
+    --bot: #a371f7;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --red: #f85149;
+    --blue: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .container { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { border-bottom: 1px solid var(--border); padding-bottom: 24px; margin-bottom: 28px; }
+  h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.5px; }
+  h1 .accent { color: var(--accent); }
+  .subtitle { color: var(--muted); margin-top: 8px; font-size: 16px; }
+  .meta { margin-top: 14px; color: var(--muted); font-size: 13px; }
+  h2 {
+    font-size: 22px; margin-top: 44px; margin-bottom: 14px;
+    border-bottom: 1px solid var(--border); padding-bottom: 8px;
+  }
+  h2 .lbl { font-size: 13px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; font-weight: 500; margin-left: 10px; }
+  h3 { font-size: 17px; margin-top: 22px; margin-bottom: 10px; color: var(--text); }
+  .lead {
+    background: var(--panel); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    padding: 16px 20px; border-radius: 6px; margin-bottom: 22px;
+  }
+  .lead.goal { border-left-color: var(--ronin);
+    background: linear-gradient(180deg, rgba(37,99,235,0.08), rgba(37,99,235,0.02) 80%, transparent), var(--panel); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; }
+  .stat .num { font-size: 26px; font-weight: 700; color: var(--accent); }
+  .stat .num.ergo { color: var(--ergo); }
+  .stat .num.ronin { color: var(--ronin); }
+  .stat .num.bot { color: var(--bot); }
+  .stat .num.green { color: var(--green); }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  th, td { text-align: left; padding: 9px 13px; border-bottom: 1px solid var(--border); font-size: 14px; vertical-align: top; }
+  th { background: var(--panel-hi); color: var(--muted); font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px; }
+  tr:last-child td { border-bottom: none; }
+  td.center, th.center { text-align: center; }
+  td code { font-size: 12px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px;
+    font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap;
+  }
+  .badge.done { background: rgba(63, 185, 80, 0.15); color: var(--green); border: 1px solid rgba(63, 185, 80, 0.4); }
+  .badge.live { background: rgba(63, 185, 80, 0.18); color: var(--green); border: 1px solid rgba(63, 185, 80, 0.5); }
+  .badge.next { background: rgba(88, 166, 255, 0.15); color: var(--blue); border: 1px solid rgba(88, 166, 255, 0.4); }
+  .badge.wip { background: rgba(163, 113, 247, 0.15); color: var(--bot); border: 1px solid rgba(163, 113, 247, 0.4); }
+  .badge.todo { background: rgba(125, 133, 144, 0.15); color: var(--muted); border: 1px solid rgba(125, 133, 144, 0.4); }
+  .badge.crit { background: rgba(248, 81, 73, 0.15); color: var(--red); border: 1px solid rgba(248, 81, 73, 0.4); }
+  .badge.hold { background: rgba(210, 153, 34, 0.15); color: var(--yellow); border: 1px solid rgba(210, 153, 34, 0.4); }
+  .badge.ergo { background: rgba(255, 122, 69, 0.13); color: var(--ergo); border: 1px solid rgba(255, 122, 69, 0.4); }
+  .badge.ronin { background: rgba(37, 99, 235, 0.18); color: #6c92ee; border: 1px solid rgba(37, 99, 235, 0.5); }
+  .badge.bot { background: rgba(163, 113, 247, 0.18); color: var(--bot); border: 1px solid rgba(163, 113, 247, 0.5); }
+  code {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    background: var(--panel-hi); padding: 1px 6px; border-radius: 3px; font-size: 13px;
+  }
+  ul { padding-left: 20px; margin: 8px 0; }
+  li { margin: 4px 0; }
+  .phase {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 16px 20px; margin: 12px 0;
+  }
+  .phase h3 { margin-top: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .phase-status { margin-left: auto; }
+  .phase.ergo-tint { border-left: 3px solid var(--ergo); }
+  .phase.ronin-tint { border-left: 3px solid var(--ronin); }
+  .phase.bot-tint { border-left: 3px solid var(--bot); }
+  .phase.goal-tint { border-left: 3px solid var(--green); }
+  .journey {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; margin: 16px 0;
+  }
+  .journey-step {
+    flex: 1; min-width: 200px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px 14px; position: relative;
+  }
+  .journey-step.s1 { border-top: 3px solid var(--ergo); }
+  .journey-step.s2 { border-top: 3px solid var(--ergo); }
+  .journey-step.s3 { border-top: 3px solid var(--ergo); }
+  .journey-step.s4 { border-top: 3px solid var(--ronin); }
+  .journey-step.s5 { border-top: 3px solid var(--bot); }
+  .journey-step.s6 { border-top: 3px solid var(--green); }
+  .journey-step .when { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .journey-step .title { font-weight: 700; margin: 4px 0; font-size: 14px; }
+  .journey-step .blurb { font-size: 12.5px; color: var(--muted); }
+  .note-box {
+    background: rgba(88, 166, 255, 0.06); border: 1px solid rgba(88, 166, 255, 0.3);
+    border-left: 3px solid var(--blue); border-radius: 6px;
+    padding: 12px 16px; margin: 12px 0; font-size: 14px;
+  }
+  .note-box.warn {
+    background: rgba(210, 153, 34, 0.06); border-color: rgba(210, 153, 34, 0.3);
+    border-left-color: var(--yellow);
+  }
+  .note-box.ronin-box {
+    background: rgba(37,99,235,0.06); border-color: rgba(37,99,235,0.3);
+    border-left-color: var(--ronin);
+  }
+  pre {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    background: var(--panel-hi); border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px 14px;
+    overflow-x: auto; font-size: 12.5px; line-height: 1.5;
+  }
+  .ascii {
+    font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+    background: var(--panel-hi); border: 1px solid var(--border);
+    border-radius: 6px; padding: 14px 16px;
+    overflow-x: auto; font-size: 12px; line-height: 1.4;
+    white-space: pre; color: var(--text);
+  }
+  .ascii .ergo-c { color: var(--ergo); }
+  .ascii .ronin-c { color: #6c92ee; }
+  .ascii .bot-c { color: var(--bot); }
+  .ascii .ok-c { color: var(--green); }
+  .ascii .dim { color: var(--muted); }
+  footer {
+    margin-top: 60px; padding-top: 22px;
+    border-top: 1px solid var(--border);
+    color: var(--muted); font-size: 13px; text-align: center;
+  }
+  .audit-9 { color: var(--green); font-weight: 600; }
+  .audit-7 { color: var(--yellow); font-weight: 600; }
+  .audit-6 { color: var(--yellow); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1><span class="accent">CyberPets</span> Racing — Project Status</h1>
+  <div class="subtitle">Where we are, where we're going, and how every branch fits</div>
+  <div class="meta">Updated 2026-05-22 · Repo: github.com/cannonQ/nft-races · Companion docs: <a href="ronin-pod-architecture.html">ronin-pod-architecture.html</a> (target) · <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a> (how-to)</div>
+</header>
+
+<!-- ============== TARGET ============== -->
+<div class="lead goal">
+  <strong>Goal — Ronin PoD architecture.</strong> Players use Ronin Wallet, hold CyberCitizens NFTs, and play CyberPets Racing via 4 simple Solidity contracts (<code>CreatureRegistry</code>, <code>TrainingVault</code>, <code>RaceVault</code>, <code>SeasonVault</code>) acting as receipt vaults + event emitters. A permissionless <strong>keeper bot</strong> watches Ronin events and translates them into Ergo on-chain actions, where the audited Plasma/AVL contracts enforce all game rules and PoW provides provably-fair RNG. Race payouts come from <em>Ronin contract escrow</em> directly to winners — never via a team wallet. <strong>The deliberate consequence: no authoritative database, no house wallet, no operator role</strong> — we are publishing software, not running a wagering protocol. See <a href="ronin-pod-architecture.html">ronin-pod-architecture.html</a> for the full architecture.
+</div>
+
+<div class="lead">
+  <strong>Where we actually are.</strong> The Ergo side is production-grade — 8 contracts written, 6 audited, 5 deployed and mainnet-tested end-to-end (Run 10, Mar 10-11, 2026: 58/58 tests passed across full season lifecycle including settlement + fraud proof). Phase 1 alpha is live on Ergo with multi-collection, batch training, ErgoPay, CYPX token fees. <strong>Sprint 4 frontend TX builders are committed</strong> on <code>feature/sprint-4-tx-builders</code> — ready for first Nautilus signed TX. <strong>A Ronin proof-of-concept</strong> sits on <code>feature/ronin-phase-1</code> (direct RON payments to a treasury wallet — validates the demand but is NOT the PoD architecture). <strong>Bridge bot v1</strong> on <code>feature/bridge-bot</code> is committed (2,706 lines) but built for the <em>treasury-watcher</em> model; it needs a meaningful refactor into the event-driven, no-DB PoD keeper described in <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a> (~30-42 working days of non-Solidity work).
+</div>
+
+<div class="grid">
+  <div class="stat"><div class="num ergo">8</div><div class="label">Ergo Contracts (audited)</div></div>
+  <div class="stat"><div class="num green">58/58</div><div class="label">Run 10 Mainnet E2E</div></div>
+  <div class="stat"><div class="num">3</div><div class="label">Active Feature Branches</div></div>
+  <div class="stat"><div class="num ronin">4</div><div class="label">Ronin Contracts (planned)</div></div>
+  <div class="stat"><div class="num bot">v1→v2</div><div class="label">Bridge Bot Refactor Needed</div></div>
+  <div class="stat"><div class="num">~30-42</div><div class="label">Days to PoD Launch (non-Solidity)</div></div>
+</div>
+
+<!-- ============== BRANCH LANDSCAPE ============== -->
+<h2>Branch Landscape <span class="lbl">What lives where, and what each becomes in PoD</span></h2>
+
+<table>
+  <tr>
+    <th style="min-width:200px">Branch</th>
+    <th>What it is today</th>
+    <th>Role in PoD launch</th>
+    <th>Status</th>
+  </tr>
+  <tr>
+    <td><code>main</code></td>
+    <td>Phase 1 alpha — Ergo game with Supabase as authoritative state. Multi-collection, batch training, ErgoPay, CYPX, all wired.</td>
+    <td><strong>Recast</strong> as Phase 1 legacy / rebuildable cache. Supabase becomes a cache fed by chain, not source of truth. Or sunset on PoD launch.</td>
+    <td><span class="badge live">Live in alpha</span></td>
+  </tr>
+  <tr>
+    <td><code>feature/sprint-4-tx-builders</code></td>
+    <td>Client-side Ergo TX builders + V2 hooks. Players can sign training / treatment / race-entry / admin TXs directly via Nautilus, no API mutations. Fee-output bug fixed.</td>
+    <td><strong>Foundation reused.</strong> The keeper bot reuses these builders to construct Ergo TXs on behalf of Ronin players. Also keeps Ergo-native (Nautilus-direct) play path alive.</td>
+    <td><span class="badge done">Committed</span></td>
+  </tr>
+  <tr>
+    <td><code>feature/ronin-phase-1</code></td>
+    <td>Direct RON integration — Ronin Wallet connect, ERC-721 discovery, RON-paid actions via TX <code>data</code> field memos, server-side TX verification, Supabase state. The PoC that proved Ronin demand.</td>
+    <td><strong>Frontend code mostly retained</strong> (wallet connect, NFT discovery). Backend / treasury-payment / memo flow is <strong>replaced</strong> by the 4 Ronin contracts + keeper. Display names and PII-adjacent bits get cleaned.</td>
+    <td><span class="badge done">Alpha-tested</span></td>
+  </tr>
+  <tr>
+    <td><code>feature/bridge-bot</code></td>
+    <td>v1 keeper: watches a single RON treasury wallet for transfers with UTF-8 memos, decodes them, signs Ergo TXs via Plasma Service. 2,706 lines, code complete, untested live.</td>
+    <td><strong>Refactor to PoD v2.</strong> Replace treasury-watcher with contract-event subscriber (4 contracts × ABIs), add outbound Ronin signer for <code>distributePayout</code>/<code>endSeason</code>, drop authoritative DB. ~10-13 days of bot rewrite per <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a>.</td>
+    <td><span class="badge wip">v1 done · v2 needed</span></td>
+  </tr>
+  <tr>
+    <td><em>(future) <code>feature/pod-keeper</code></em></td>
+    <td>Doesn't exist yet. Could be a fresh branch from <code>feature/bridge-bot</code> or in-place refactor.</td>
+    <td>The PoD keeper itself — event-driven, two-way, stateless, open-source, runnable by anyone.</td>
+    <td><span class="badge todo">Planned</span></td>
+  </tr>
+</table>
+
+<div class="note-box">
+  <strong>Sister project:</strong> the Ergo smart contracts (5 deployed + 3 supporting), Plasma Service, indexer, and Scala TX builders live in <code>/home/cq/working-files/plasma-service/</code> — a separate repo. nft-races consumes that work via the Plasma Service HTTP API at <code>localhost:8080</code> and via the contract ErgoTrees baked into <code>src/lib/ergo/constants.ts</code>.
+</div>
+
+<!-- ============== THE JOURNEY ============== -->
+<h2>The Journey <span class="lbl">From Phase 1 to PoD launch</span></h2>
+
+<div class="journey">
+  <div class="journey-step s1">
+    <div class="when">Done · Feb 2026</div>
+    <div class="title">Phase 1 alpha</div>
+    <div class="blurb">Multi-collection Ergo game, server-side API, Supabase state. Multi-user alpha testing.</div>
+  </div>
+  <div class="journey-step s2">
+    <div class="when">Done · Feb–Mar</div>
+    <div class="title">Ergo SCs + audit</div>
+    <div class="blurb">8 contracts written, 6 audited, 5 deployed, mainnet Run 10 = 58/58 passed.</div>
+  </div>
+  <div class="journey-step s3">
+    <div class="when">Done · May</div>
+    <div class="title">Sprint 4 TX builders</div>
+    <div class="blurb">Client-side Ergo signing committed on <code>sprint-4-tx-builders</code>. Fee fix applied.</div>
+  </div>
+  <div class="journey-step s4">
+    <div class="when">Done · Mar (laptop)</div>
+    <div class="title">Ronin PoC</div>
+    <div class="blurb">Direct RON payments + wallet integration validated Ronin demand on <code>ronin-phase-1</code>.</div>
+  </div>
+  <div class="journey-step s5">
+    <div class="when">In progress · May</div>
+    <div class="title">Bridge bot v1 → v2</div>
+    <div class="blurb">v1 (treasury watcher) committed; v2 (event watcher, no-DB) is what closes the loop.</div>
+  </div>
+  <div class="journey-step s6">
+    <div class="when">Target · ~30-42d</div>
+    <div class="title">PoD launch</div>
+    <div class="blurb">4 Ronin contracts + keeper bot + Ergo brain. No DB, no house wallet, replaceable keeper.</div>
+  </div>
+</div>
+
+<!-- ============== ARCHITECTURE PICTURE ============== -->
+<h2>PoD Architecture <span class="lbl">How the pieces fit at launch</span></h2>
+
+<p>Every player action becomes a Ronin contract TX (PoD activity). Ronin contracts hold escrow and emit events. The keeper bot watches events, drives the Ergo game state forward, and posts results back to Ronin contracts which pay winners directly. No team-owned wallet, no DB — the chain is the only source of truth.</p>
+
+<div class="ascii">                <span class="ronin-c">┌─────────────────────────────┐</span>      <span class="bot-c">┌──────────────────────┐</span>      <span class="ergo-c">┌─────────────────────────────┐</span>
+                <span class="ronin-c">│      RONIN — 4 CONTRACTS    │</span>      <span class="bot-c">│   PoD KEEPER (BOT)   │</span>      <span class="ergo-c">│      ERGO — 5 CONTRACTS     │</span>
+                <span class="ronin-c">│  (payment + PoD surface)    │</span>      <span class="bot-c">│  permissionless,     │</span>      <span class="ergo-c">│  (state + RNG + integrity)  │</span>
+                <span class="ronin-c">│                             │</span>      <span class="bot-c">│  open source,        │</span>      <span class="ergo-c">│                             │</span>
+                <span class="ronin-c">│  CreatureRegistry.sol       │</span>──┐──▶<span class="bot-c">│  stateless cursor    │</span>──▶──<span class="ergo-c">│  state_box.es (AVL)         │</span>
+                <span class="ronin-c">│  TrainingVault.sol          │</span>  │   <span class="bot-c">│                      │</span>      <span class="ergo-c">│  training_contract.es       │</span>
+                <span class="ronin-c">│  RaceVault.sol (escrow!)    │</span>  │   <span class="bot-c">│  reads:              │</span>      <span class="ergo-c">│  race_combined_contract.es  │</span>
+                <span class="ronin-c">│  SeasonVault.sol            │</span>  │   <span class="bot-c">│   - Ronin events     │</span>      <span class="ergo-c">│  staging_contract.es        │</span>
+                <span class="ronin-c">│                             │</span>  │   <span class="bot-c">│   - Ergo chain       │</span>      <span class="ergo-c">│  season_settlement.es       │</span>
+                <span class="ronin-c">│  events:                    │</span>  │   <span class="bot-c">│                      │</span>      <span class="ergo-c">│                             │</span>
+                <span class="ronin-c">│   CreatureRegistered        │</span>  │   <span class="bot-c">│  writes:             │</span>      <span class="ergo-c">│  RNG: Ergo PoW block hash   │</span>
+                <span class="ronin-c">│   TrainingPaid              │</span>  │   <span class="bot-c">│   - Ergo TXs         │</span>──◀──<span class="ergo-c">│  audit trail: chain itself  │</span>
+                <span class="ronin-c">│   TreatmentPaid             │</span>  │   <span class="bot-c">│   - Ronin payouts    │</span>      <span class="ergo-c">│                             │</span>
+                <span class="ronin-c">│   RaceEntered               │</span>  └───<span class="bot-c">│     (distributePayout)│</span>      <span class="ergo-c">│  contracts already deployed │</span>
+                <span class="ronin-c">│   RaceSettled (← bot)       │</span>◀─────<span class="bot-c">│                      │</span>      <span class="ergo-c">│  + mainnet-tested (Run 10)  │</span>
+                <span class="ronin-c">│   SeasonEnded (← bot)       │</span>      <span class="bot-c">└──────────────────────┘</span>      <span class="ergo-c">└─────────────────────────────┘</span>
+                <span class="ronin-c">└─────────────────────────────┘</span>
+                       <span class="dim">▲              ▲</span>                                                  <span class="dim">▲</span>
+                       <span class="dim">│              │</span>                                                  <span class="dim">│</span>
+                <span class="dim">player pays RON   player claims                                    audited Ergo</span>
+                <span class="dim">via contract      payout from                                      contracts unchanged</span>
+                <span class="dim">method call       contract escrow                                   from current production</span>
+</div>
+
+<div class="note-box ronin-box">
+  <strong>What this is NOT.</strong> Ronin contracts are intentionally simple — receipt vaults + event emitters. <em>Not</em> game logic, <em>not</em> RNG, <em>not</em> a replacement for Ergo. The bot is <em>not</em> the operator — it's a publicly-runnable keeper that anyone (including you) can replace. The team holds no user funds and runs no authoritative database. (See <a href="ronin-pod-architecture.html#s5">Section 5 of the architecture doc</a> for the full negative space.)
+</div>
+
+<!-- ============== HOW EACH PIECE FITS ============== -->
+<h2>How Each Piece Fits</h2>
+
+<div class="phase ergo-tint">
+  <h3><span class="badge ergo">Ergo</span> Audited contracts + Plasma Service <span class="phase-status badge live">Production-tested</span></h3>
+  <p>Five smart contracts (state, training, race, staging, settlement) deployed and mainnet-tested. Plasma Service (Scala, <code>localhost:8080</code>) computes AVL state mutations and emits proofs. Indexer (Sprint 3) mirrors chain events to Supabase as a <em>cache</em>. PoW block hash provides RNG.</p>
+  <ul>
+    <li><strong>Unchanged for PoD launch.</strong> The same audited contracts handle all game logic.</li>
+    <li>Indexer gets repositioned as a publicly-runnable cache, not the source of truth.</li>
+    <li>The 2 CRITICAL audit fixes (staging script hash, settlement script hash) are already applied in source and verified by Run 10.</li>
+  </ul>
+</div>
+
+<div class="phase ergo-tint">
+  <h3><span class="badge ergo">Ergo</span> Sprint 4 frontend TX builders <span class="phase-status badge done">Committed</span></h3>
+  <p>On <code>feature/sprint-4-tx-builders</code>. 2,711 lines. Lets a player connected via Nautilus sign Ergo training/treatment/race-entry/admin TXs directly — no API calls, no server-side mutations.</p>
+  <ul>
+    <li><strong>Reused by the PoD keeper</strong> to build Ergo TXs on behalf of Ronin players (the bot is just another "client" of these builders).</li>
+    <li>Also stays available as the <strong>Ergo-native</strong> path — a Nautilus-connected player skips the bot entirely and signs Ergo TXs themselves.</li>
+    <li>Known fee-output ErgoTree bug fixed; ready for first signed mainnet TX test.</li>
+    <li>Deferred items: ErgoPay path, CYPX/Babel fee for V2 TXs, boost/recovery/bonus input wiring.</li>
+  </ul>
+</div>
+
+<div class="phase ronin-tint">
+  <h3><span class="badge ronin">Ronin</span> Phase 1 PoC integration <span class="phase-status badge done">Alpha-tested</span></h3>
+  <p>On <code>feature/ronin-phase-1</code> (worktreed at <code>~/working-files/nft-races-laptop/</code>). 12 features built: wallet connect via tanto-connect, ERC-721 NFT discovery, RON-paid training/treatment/race-entry, treatment center, multi-chain DB migration.</p>
+  <ul>
+    <li><strong>Frontend wallet + NFT discovery layer is retained.</strong> The user-facing UX patterns work; what changes is what the buttons <em>do</em>.</li>
+    <li><strong>Backend / API treasury-payment flow gets replaced</strong> by the 4 Ronin contracts. The current direct RON-to-treasury model was a PoC, not the production architecture.</li>
+    <li>Currently a parallel Phase 1 system using Supabase — has to converge into the no-DB PoD model.</li>
+    <li>Treasury wallet <code>0x0807…eB689A</code> already received Mar 7 test deposits proving the demand.</li>
+  </ul>
+</div>
+
+<div class="phase bot-tint">
+  <h3><span class="badge bot">Bot</span> Bridge bot v1 (current) <span class="phase-status badge done">Committed, untested</span></h3>
+  <p>On <code>feature/bridge-bot</code>. 10 TS files + SQL migration, 2,706 lines. <strong>Built for the v1 model:</strong> watches RON transfers to a single treasury wallet, decodes UTF-8 memos, signs Ergo TXs through Plasma Service. Has <code>bridge_log</code>, <code>creature_chain_map</code>, etc. — authoritative Supabase tables.</p>
+  <ul>
+    <li><strong>v1 architecture is incompatible with PoD goals.</strong> The treasury-watcher + memo model presumes a team-owned wallet and team-owned DB; both have to go.</li>
+    <li>What's <strong>reusable</strong>: Plasma Service client, Ergo TX builder patterns, dispatcher pipeline, retry logic, logging.</li>
+    <li>What's <strong>rewritten</strong>: <code>ronin-watcher.ts</code>, <code>memo-parser.ts</code>, <code>bridge-db.ts</code>, outbound signer (new).</li>
+  </ul>
+</div>
+
+<div class="phase goal-tint">
+  <h3><span class="badge done">PoD</span> Keeper bot v2 (target) <span class="phase-status badge todo">Per closeout</span></h3>
+  <p>The PoD-compliant keeper. Watches contract events (4 ABIs), signs Ergo TXs, signs Ronin contract calls for payouts. No authoritative DB — chain is source of truth. Open-sourced, permissionless, multi-keeper safe.</p>
+  <ul>
+    <li>~10-13 days of bot refactor on top of v1.</li>
+    <li>~9-13 days of frontend rework to read directly from chain (no Supabase reads).</li>
+    <li>Plus public read infra, decommission of Phase 1 Supabase, open-source packaging, testing, deploy.</li>
+    <li>Full breakdown and 13-item gambling-avoidance checklist in <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a>.</li>
+  </ul>
+</div>
+
+<!-- ============== WHAT REMAINS ============== -->
+<h2>What Remains to Close Out <span class="lbl">Summary · Full detail in POD-CLOSEOUT.md</span></h2>
+
+<table>
+  <tr>
+    <th>Workstream</th>
+    <th class="center">Days</th>
+    <th>Owner / Branch</th>
+  </tr>
+  <tr><td>A. Keeper bot refactor (treasury-watcher → event-watcher + outbound signer)</td><td class="center">10–13</td><td>evolution of <code>feature/bridge-bot</code></td></tr>
+  <tr><td>B. Frontend reads-from-chain everywhere (drop Supabase as source of truth)</td><td class="center">9–13</td><td>evolution of <code>feature/ronin-phase-1</code> frontend</td></tr>
+  <tr><td>C. Public read infrastructure (Ronin subgraph + Ergo indexer as cache)</td><td class="center">3–4</td><td>new / existing indexer</td></tr>
+  <tr><td>D. Decommission Phase 1 Supabase / publish rebuild script</td><td class="center">1–2</td><td><code>main</code></td></tr>
+  <tr><td>E. Identity / display name cleanup (drop PII-adjacent storage)</td><td class="center">0.5–1</td><td><code>main</code></td></tr>
+  <tr><td>F. Admin function cleanup in Solidity (Timelock or remove)</td><td class="center">0.5</td><td>Solidity team (out of scope here)</td></tr>
+  <tr><td>G. Keeper economics (bounty) + open-source repo + KEEPER-RUNNER-GUIDE.md</td><td class="center">1.5–2.5</td><td>new repo</td></tr>
+  <tr><td>H. Saigon E2E testing + production deploy + monitoring</td><td class="center">5–7</td><td>cross-cutting</td></tr>
+  <tr><td><strong>Total (non-Solidity)</strong></td><td class="center"><strong>~30–42</strong></td><td><strong>~6–9 weeks calendar / 4–6 weeks with two engineers</strong></td></tr>
+</table>
+
+<!-- ============== DECISIONS BLOCKING ============== -->
+<h2>Decisions Needed Before Code <span class="lbl">From POD-CLOSEOUT.md · Open Questions</span></h2>
+
+<table>
+  <tr><th>Question</th><th>Why it blocks</th></tr>
+  <tr><td><strong>Verification model</strong> — attestation + challenge window vs. on-chain Ergo light-client?</td><td>Determines whether <code>RaceVault.distributePayout</code> trusts the keeper temporarily with dispute, or verifies natively. Months of work delta. Recommended: attestation + challenge for first ship.</td></tr>
+  <tr><td><strong>Ergo race-resolution code path</strong> — port Scala <code>RaceResolutionTxBuilder</code> to TS, or run a small Scala helper service?</td><td>5-7 days vs 1-2 days. Recommended: helper service (reuses audited Scala code).</td></tr>
+  <tr><td><strong>Display names</strong> — drop entirely, migrate to Ronin Name Service, or build opt-in pseudonym contract?</td><td>Affects user UX continuity. The current <code>wallet_profiles</code> table is the only PII-adjacent storage.</td></tr>
+  <tr><td><strong>Phase 1 alpha sunset strategy</strong> — hard cutover or parallel running on a separate URL?</td><td>Existing alpha users have state in Supabase that doesn't carry to PoD. Founder-NFT migration gesture?</td></tr>
+  <tr><td><strong>Keeper bounty source</strong> — bounty from race fees (reduces pot) or from a separately seeded keeper pool?</td><td>Affects fee economics and keeper-economy game theory.</td></tr>
+  <tr><td><strong>Admin function survival</strong> — which must exist (and behind Timelock)? Which can be removed entirely (parameter baked at deploy)?</td><td>Solidity-side decision but sizes the keeper's expected role.</td></tr>
+  <tr><td><strong>Multi-keeper economics</strong> — first-come-first-served (losers pay gas for reverts) or commit-reveal coordination?</td><td>Determines whether keepers are competitive or cooperative.</td></tr>
+</table>
+
+<p><strong>Resolving these 7 questions collapses 1–2 weeks of uncertainty</strong> from the close-out estimate.</p>
+
+<!-- ============== CRITICAL PATH ============== -->
+<h2>Critical Path <span class="lbl">First operational PoD user — ~22 working days on critical path</span></h2>
+
+<table>
+  <tr><th class="center" style="width:50px">#</th><th>Step</th><th>State</th><th>Blocks on</th></tr>
+  <tr><td class="center">0</td><td>Lock 4 Solidity ABIs (even in draft)</td><td><span class="badge next">Next</span></td><td>Solidity design</td></tr>
+  <tr><td class="center">1</td><td>Decide verification model + open questions</td><td><span class="badge next">Next</span></td><td>Team decision</td></tr>
+  <tr><td class="center">2</td><td>First Nautilus signed training TX via Sprint 4 V2 hook → mainnet → indexer pickup</td><td><span class="badge next">Next</span></td><td>nothing — just run it</td></tr>
+  <tr><td class="center">3</td><td>Stand up local Hardhat with stub contracts emitting target events</td><td><span class="badge todo">Todo</span></td><td>Step 0</td></tr>
+  <tr><td class="center">4</td><td>Bot refactor — event listener, outbound signer, race + season orchestration</td><td><span class="badge todo">Todo</span></td><td>Step 3</td></tr>
+  <tr><td class="center">5</td><td>Frontend reads-from-chain (parallel with 4)</td><td><span class="badge todo">Todo</span></td><td>Step 0 (ABIs)</td></tr>
+  <tr><td class="center">6</td><td>Saigon E2E once Solidity contracts deploy</td><td><span class="badge todo">Todo</span></td><td>Solidity testnet</td></tr>
+  <tr><td class="center">7</td><td>Open-source keeper repo + KEEPER-RUNNER-GUIDE.md</td><td><span class="badge todo">Todo</span></td><td>Step 4 close to done</td></tr>
+  <tr><td class="center">8</td><td>Production deploy + monitoring + first beta user</td><td><span class="badge todo">Todo</span></td><td>Solidity audited + mainnet</td></tr>
+</table>
+
+<!-- ============== ANTI-OPERATOR CHECKLIST ============== -->
+<h2>Gambling-Avoidance Checklist <span class="lbl">The reason for all of this</span></h2>
+
+<p>None of the close-out is done until all 13 boxes can be checked. Detail in <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a>.</p>
+
+<table>
+  <tr><th class="center" style="width:40px">#</th><th>Criterion</th></tr>
+  <tr><td class="center">1</td><td>No team-controlled DB authoritatively records who paid what or who owes what</td></tr>
+  <tr><td class="center">2</td><td>No team wallet ever holds user race-entry RON; all flows through contracts</td></tr>
+  <tr><td class="center">3</td><td>No team-controlled RNG; race outcomes seed from Ergo PoW block hash</td></tr>
+  <tr><td class="center">4</td><td>No admin override of race results, payouts, or season standings; dispute is contract-mediated only</td></tr>
+  <tr><td class="center">5</td><td>No off-chain account system; only wallet addresses + optional on-chain pseudonym</td></tr>
+  <tr><td class="center">6</td><td>Keeper bot is open-source under permissive license</td></tr>
+  <tr><td class="center">7</td><td>At least one third-party can independently run a keeper using the public repo</td></tr>
+  <tr><td class="center">8</td><td>Public subgraph or equivalent so anyone can read live game state without the team's infrastructure</td></tr>
+  <tr><td class="center">9</td><td>KEEPER-RUNNER-GUIDE.md documents how to verify the protocol is honest</td></tr>
+  <tr><td class="center">10</td><td>Admin functions in Solidity contracts are removed, hardcoded at deploy, or behind Timelock with publicly listed signers</td></tr>
+  <tr><td class="center">11</td><td>House margin (if any) goes to a public on-chain pool, never to an EOA</td></tr>
+  <tr><td class="center">12</td><td>Refund / cancellation logic is in the contract, callable by users, not gated by team action</td></tr>
+  <tr><td class="center">13</td><td>Dispute window exists, exercised in test, and has documented economics</td></tr>
+</table>
+
+<!-- ============== QUICK REFERENCE ============== -->
+<h2>Quick Reference</h2>
+
+<table>
+  <tr><th>Resource</th><th>Location</th></tr>
+  <tr><td>Target architecture</td><td><a href="ronin-pod-architecture.html">ronin-pod-architecture.html</a></td></tr>
+  <tr><td>Close-out plan</td><td><a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a></td></tr>
+  <tr><td>Plasma Service (Ergo contracts + tests)</td><td><code>~/working-files/plasma-service/</code></td></tr>
+  <tr><td>Contract source</td><td><code>plasma-service/src/main/resources/*.es</code></td></tr>
+  <tr><td>Contract audits</td><td><code>plasma-service/docs/# ErgoScript Contract Audit Report *.md</code></td></tr>
+  <tr><td>Run 10 mainnet test report</td><td><code>plasma-service/docs/run10-report.md</code></td></tr>
+  <tr><td>Sprint 4 branch (Ergo TX builders)</td><td><code>origin/feature/sprint-4-tx-builders</code> @ <code>44a68e2</code></td></tr>
+  <tr><td>Ronin Phase 1 branch (PoC)</td><td><code>origin/feature/ronin-phase-1</code> @ <code>8d5282b</code> · worktree at <code>~/working-files/nft-races-laptop/</code></td></tr>
+  <tr><td>Bridge bot v1 branch</td><td><code>origin/feature/bridge-bot</code> @ <code>30d7a0e</code> · BRANCH-STATUS.md + BRIDGE-BOT-PLAN.html on branch</td></tr>
+  <tr><td>Main alpha branch</td><td><code>origin/main</code> @ <code>0688c86</code></td></tr>
+  <tr><td>Ronin treasury wallet (PoC)</td><td><code>0x0807…eB689A</code></td></tr>
+  <tr><td>Ergo admin wallet</td><td><code>9frXR12ZVMBVLt2i74SsYYGToDooP9TUqwTabhTzGKLAYonS31h</code></td></tr>
+  <tr><td>Active Ergo Season NFT</td><td><code>d6164b554271d743a9ae44e41e62753cbc71d4c5e46b4be51a6d39188dd24bdb</code></td></tr>
+  <tr><td>Plasma Service endpoint</td><td><code>localhost:8080</code> (training-v2, treatment-v2, race-snapshot, commit, rollback)</td></tr>
+</table>
+
+<footer>
+  CyberPets Racing — Status doc · Generated 2026-05-22 · See <a href="ronin-pod-architecture.html">ronin-pod-architecture.html</a> for the target architecture and <a href="POD-CLOSEOUT.md">POD-CLOSEOUT.md</a> for the close-out plan.
+</footer>
+
+</div>
+</body>
+</html>
